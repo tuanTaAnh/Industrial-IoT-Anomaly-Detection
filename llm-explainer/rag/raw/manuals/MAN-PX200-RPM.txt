@@ -1,0 +1,7 @@
+PX-200 Demo Manual | Motor Speed Review | Revisions B and C
+
+Scope: This fictional manual applies to the drive and speed feedback used on PX-200 circulation pumps. The expected speed depends on the active setpoint and operating mode. Nominal RPM is reference information for the asset.
+
+Interpretation: A change in reported RPM may reflect a setpoint change, a drive ramp, or a feedback measurement issue. Review the command and feedback traces over the same time interval. Compare units and timestamps before interpreting a difference.
+
+Review: Record the operating mode and any drive status messages present in the logs. A single reported speed offers limited evidence when the active setpoint is unavailable.

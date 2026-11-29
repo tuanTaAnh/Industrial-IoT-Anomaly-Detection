@@ -1,0 +1,7 @@
+Fictional Maintenance Ticket RAG-T-303 | P-07 | 2026-04-22
+
+Reported symptom: Motor load remained higher than the previous shift while speed stayed near its nominal value.
+
+Evidence reviewed: The operator log and flow trend showed that process demand changed before the load increased. Operations verified the timeline against the production schedule.
+
+Resolution: Operations recorded a demand-driven load change. The load returned to the prior range when the production schedule changed again. The ticket was closed with both intervals attached for comparison.
