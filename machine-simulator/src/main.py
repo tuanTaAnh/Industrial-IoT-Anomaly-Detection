@@ -14,7 +14,7 @@ from readings import load_readings, stamp_reading
 
 async def main() -> None:
     """Load the sample file once and publish one reading per configured interval."""
-    data_path = Path(__file__).resolve().parents[1] / "data" / "sensor_readings.json"
+    data_path = Path(__file__).resolve().parents[1] / "data" / "test_stream.json"
     readings = load_readings(data_path)
     interval = float(os.getenv("SAMPLE_INTERVAL_SECONDS", "1"))
     if not math.isfinite(interval) or interval <= 0:
@@ -22,7 +22,7 @@ async def main() -> None:
 
     kafka = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092")
     async with AIOKafkaProducer(bootstrap_servers=kafka) as producer:
-        print(f"Publishing {len(readings)} sample readings to telemetry every {interval:g}s.")
+        print(f"Replaying {len(readings)} readings from {data_path.name} every {interval:g}s.")
         for reading in cycle(readings):
             event = stamp_reading(reading)
             await producer.send_and_wait(

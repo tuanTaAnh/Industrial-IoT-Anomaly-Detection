@@ -23,6 +23,7 @@ export function MonitorSummary({ events, machineCount, machine }) {
     .slice(0, 12)
     .map(({ payload }) => payload.vibration_rms_mm_s);
   const latest = recent[0];
+  const measured = recent.filter(Number.isFinite);
 
   return (
     <section className="summary-grid" aria-label="Monitoring summary">
@@ -33,11 +34,11 @@ export function MonitorSummary({ events, machineCount, machine }) {
       </article>
       <article className="metric metric--teal">
         <h2>Latest vibration</h2>
-        <p className="metric-value">{latest === undefined ? '—' : formatNumber(latest)} <span>mm/s</span></p>
-        <p className="metric-note">{recent.length
-          ? `Machine ${machine} · ${recent.length} recent ${recent.length === 1 ? 'sample' : 'samples'}`
+        <p className="metric-value">{Number.isFinite(latest) ? <>{formatNumber(latest)} <span>mm/s</span></> : '—'}</p>
+        <p className="metric-note">{measured.length
+          ? `Machine ${machine} · ${measured.length} recent ${measured.length === 1 ? 'sample' : 'samples'}`
           : 'Waiting for readings'}</p>
-        <VibrationTrend readings={recent.reverse()} machine={machine} />
+        <VibrationTrend readings={measured.reverse()} machine={machine} />
       </article>
       <article className="metric metric--red">
         <h2>Simulated alerts</h2>

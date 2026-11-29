@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ExplanationDetails } from './ExplanationDetails.jsx';
-import { formatNumber, formatTime } from './utils/formatters.js';
+import { formatMeasurement, formatTime } from './utils/formatters.js';
 
 /** Show sensor values or a simulated alert with its source reading ID. */
 function LogRow({ event, result }) {
@@ -28,9 +28,9 @@ function LogRow({ event, result }) {
         )}
       </td>
       <td className="machine-id">{payload.machine_id}</td>
-      <td>{formatNumber(payload.vibration_rms_mm_s)} mm/s</td>
-      <td>{formatNumber(payload.motor_rpm)} RPM</td>
-      <td>{formatNumber(payload.load_pct)}%</td>
+      <td>{formatMeasurement(payload.vibration_rms_mm_s, ' mm/s')}</td>
+      <td>{formatMeasurement(payload.motor_rpm, ' RPM')}</td>
+      <td>{formatMeasurement(payload.load_pct, '%')}</td>
       <td className="reference" title={reference}>{reference.slice(0, 8)}</td>
     </tr>
     {alert && result?.status === 'ready' && (

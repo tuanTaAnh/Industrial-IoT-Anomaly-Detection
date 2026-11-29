@@ -10,3 +10,8 @@ export function formatTime(timestamp) {
 export function formatNumber(value) {
   return numberFormat.format(value);
 }
+
+/** Show a missing measurement as a dash and append units to valid readings. */
+export function formatMeasurement(value, suffix) {
+  return Number.isFinite(value) ? `${formatNumber(value)}${suffix}` : '—';
+}

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { formatNumber } from './utils/formatters.js';
+import { formatMeasurement } from './utils/formatters.js';
 import './incident-evidence.css';
 
 /** Display the captured sensor reading, machine records, and retrieved documents. */
@@ -11,7 +11,7 @@ function EvidenceSummary({ evidence }) {
     <div className="evidence-summary">
       <section>
         <h3>Sensor and detector</h3>
-        <p>{formatNumber(reading.vibration_rms_mm_s)} mm/s · {formatNumber(reading.motor_rpm)} RPM · {formatNumber(reading.load_pct)}% load</p>
+        <p>Vibration {formatMeasurement(reading.vibration_rms_mm_s, ' mm/s')} · Speed {formatMeasurement(reading.motor_rpm, ' RPM')} · Load {formatMeasurement(reading.load_pct, '%')}</p>
         <p><time dateTime={reading.timestamp}>{reading.timestamp}</time> · <span className="reference">{reading.evidence_id}</span></p>
         <p>{evidence.simulated_fault_category} · {evidence.detector}</p>
       </section>

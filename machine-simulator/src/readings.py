@@ -18,9 +18,10 @@ def load_readings(path: Path) -> list[dict]:
 
 
 def stamp_reading(reading: dict) -> dict:
-    """Return a fresh event with a unique ID and publication time in UTC."""
+    """Preserve the original test timestamp and add a fresh live timestamp and ID."""
     return {
         **reading,
+        "source_timestamp": reading.get("timestamp"),
         "event_id": str(uuid4()),
         "timestamp": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
     }
