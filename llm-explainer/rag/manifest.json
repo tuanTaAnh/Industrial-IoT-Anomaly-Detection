@@ -1,0 +1,14 @@
+[
+  {"file": "manuals/MAN-PX200-VIB.txt", "document_date": "2025-01-15", "fault_type": "high_vibration", "model_name": "PX-200"},
+  {"file": "manuals/MAN-PX200-RPM.txt", "document_date": "2025-01-15", "fault_type": "motor_speed_deviation", "model_name": "PX-200"},
+  {"file": "manuals/MAN-PX200-LOAD.txt", "document_date": "2025-01-15", "fault_type": "abnormal_load", "model_name": "PX-200"},
+  {"file": "manuals/MAN-PX200-SIGNAL.txt", "document_date": "2025-01-15", "fault_type": "sensor_signal_fault", "model_name": "PX-200"},
+  {"file": "guidances/GDE-PX200-VIB.txt", "document_date": "2025-04-02", "fault_type": "high_vibration", "model_name": "PX-200"},
+  {"file": "guidances/GDE-PX200-RPM.txt", "document_date": "2025-04-02", "fault_type": "motor_speed_deviation", "model_name": "PX-200"},
+  {"file": "guidances/GDE-PX200-LOAD.txt", "document_date": "2025-04-02", "fault_type": "abnormal_load", "model_name": "PX-200"},
+  {"file": "guidances/GDE-PX200-SIGNAL.txt", "document_date": "2025-04-02", "fault_type": "sensor_signal_fault", "model_name": "PX-200"},
+  {"file": "tickets/RAG-T-301.txt", "document_date": "2026-02-10", "fault_type": "high_vibration", "machine_id": "P-07"},
+  {"file": "tickets/RAG-T-302.txt", "document_date": "2026-03-11", "fault_type": "motor_speed_deviation", "machine_id": "P-08"},
+  {"file": "tickets/RAG-T-303.txt", "document_date": "2026-04-22", "fault_type": "abnormal_load", "machine_id": "P-07"},
+  {"file": "tickets/RAG-T-304.txt", "document_date": "2026-05-18", "fault_type": "sensor_signal_fault", "machine_id": "P-08"}
+]

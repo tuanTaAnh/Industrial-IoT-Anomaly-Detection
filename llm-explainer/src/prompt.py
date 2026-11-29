@@ -1,17 +1,11 @@
 """Define the output contract and prompt for an alert explanation."""
 
 import json
+from pathlib import Path
 
 
-SYSTEM_PROMPT = (
-    "Explain the simulated IoT alert in English. Write all output text in English. "
-    "Report the observed readings and state that the alert was generated randomly. "
-    "Treat the simulated fault category as a scenario label, not a diagnosis or evidence. "
-    "List possible causes only when evidence supports them; otherwise return an empty array. "
-    "Do not claim a fault, cause, threshold, trend, or frequency that the evidence does not show. "
-    "Recommend one or two safe checks. Do not instruct anyone to intervene in running equipment. "
-    "State what information is missing. Use the exact evidence_id values supplied."
-)
+PROMPT_PATH = Path(__file__).resolve().parents[1] / "prompt" / "alert_explanation.txt"
+SYSTEM_PROMPT = PROMPT_PATH.read_text(encoding="utf-8").strip()
 
 TEXT_FIELDS = ("observed_condition", "missing_information")
 LIST_FIELDS = ("possible_causes", "next_steps")

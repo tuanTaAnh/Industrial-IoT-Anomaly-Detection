@@ -1,5 +1,6 @@
 import React from 'react';
 import { ExplanationDetails } from './ExplanationDetails.jsx';
+import { IncidentEvidence } from './IncidentEvidence.jsx';
 import { ticketHref } from './ticketRoutes.js';
 import { formatNumber, formatTime } from './utils/formatters.js';
 
@@ -42,7 +43,10 @@ function TicketDetails({ alert, result }) {
           </dd></div>
         </dl>
         {result?.status === 'ready' && (
-          <div className="ticket-explanation"><ExplanationDetails result={result} /></div>
+          <div className="ticket-explanation">
+            <div className="ticket-explanation-toolbar"><IncidentEvidence key={alert.event_id} incidentId={alert.event_id} /></div>
+            <ExplanationDetails result={result} />
+          </div>
         )}
       </section>
     </>

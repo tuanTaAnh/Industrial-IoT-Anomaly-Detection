@@ -9,11 +9,13 @@ local Ollama to generate an explanation asynchronously.
 
 Start Docker Desktop and Ollama on the host. The Compose worker reaches Ollama
 through `host.docker.internal:11434` on Docker Desktop. Prepare the model, then
-build and start all six containers from the repository root:
+build and start all seven containers from the repository root:
 
 ```bash
 ollama pull qwen3.5:4b
+ollama pull all-minilm:22m
 docker compose -f deployment/compose.yaml up -d --build
+docker compose -f deployment/compose.yaml run --rm --no-deps llm-explainer python src/ingest.py
 ```
 
 Open the [Live Monitor](http://localhost:8080). The simulator loops through
@@ -23,8 +25,19 @@ its corresponding sensor reading. Hover over the short ID to see the full value.
 An alert appears immediately and adds an unread badge to the notification bell.
 Select the notification to open its ticket. The detail view shows
 **LLM explanation in progress** and updates when the result arrives. The bell opens
-the ticket list. This demo keeps tickets and explanations in the open browser
-session.
+the ticket list. The UI builds its ticket list from live events in the open
+browser session. PostgreSQL stores incidents and explanation results.
+Open **View LLM evidence** on a completed ticket to inspect its saved sensor
+reading, detector context, machine records, maintenance history, and retrieved
+documents. Tickets explained before this feature have no evidence snapshot.
+
+For an existing PostgreSQL volume, apply the evidence schema before rebuilding
+the stack:
+
+```bash
+docker compose -f deployment/compose.yaml exec -T postgres psql -X -v ON_ERROR_STOP=1 \
+  -U iot_demo -d industrial_iot -f /docker-entrypoint-initdb.d/04-llm-evidence.sql
+```
 
 ## Statistics
 
@@ -57,6 +70,7 @@ container. Docker keeps the image by default.
 | Service | Run in background | Run with live logs | Stop and remove |
 |---|---|---|---|
 | Kafka | `docker compose -f deployment/compose.yaml up -d kafka` | `docker compose -f deployment/compose.yaml up kafka` | `docker compose -f deployment/compose.yaml down kafka` |
+| PostgreSQL | `docker compose -f deployment/compose.yaml up -d postgres` | `docker compose -f deployment/compose.yaml up postgres` | `docker compose -f deployment/compose.yaml down postgres` |
 | Machine Simulator | `docker compose -f deployment/compose.yaml up -d machine-simulator` | `docker compose -f deployment/compose.yaml up machine-simulator` | `docker compose -f deployment/compose.yaml down machine-simulator` |
 | IoT Processor | `docker compose -f deployment/compose.yaml up -d iot-processor` | `docker compose -f deployment/compose.yaml up iot-processor` | `docker compose -f deployment/compose.yaml down iot-processor` |
 | Admin Backend | `docker compose -f deployment/compose.yaml up -d admin-backend` | `docker compose -f deployment/compose.yaml up admin-backend` | `docker compose -f deployment/compose.yaml down admin-backend` |
@@ -117,17 +131,96 @@ On its first start, it handles new alerts once both the model and Kafka are read
    `anomaly.detected` with the originating `sensor_event_id`.
 3. The Admin Backend forwards sensor readings and alerts over the `/ws` WebSocket.
 4. The LLM Explainer consumes the same alert in its own Kafka consumer group,
-   sends one sensor reading and demo context to Ollama, and publishes
-   `explanation.ready` or `explanation.failed` with the original alert ID.
+   stores the incident, and loads its sensor snapshot, machine, production line,
+   and maintenance history from PostgreSQL. It retrieves relevant full-text
+   documents and sends them with the incident evidence to Ollama,
+   saves the outcome, and publishes `explanation.ready` or `explanation.failed`
+   with the original alert ID.
 5. The backend forwards the result and the UI attaches it to that alert.
 
-## Replace the demo context
+## Edit the explanation prompt
 
-`llm-explainer/src/evidence.py` contains the hard-coded context marked
-`TODO(DB/RAG)`. Replace it with machine records and retrieved documents when
-database and RAG support is added. Update the result's `context_source` and the
-demo detector note when their real data sources are available. This stage uses
-one sensor sample per alert and does not calculate historical error frequency.
+Edit [alert_explanation.txt](llm-explainer/prompt/alert_explanation.txt) to change
+the system prompt. The worker reads it at startup. Apply changes to Docker by
+rebuilding the worker:
+
+```bash
+docker compose -f deployment/compose.yaml up -d --build --no-deps llm-explainer
+```
+
+## PostgreSQL evidence
+
+[Schema](postgres/init/01-schema.sql) and [seed data](postgres/init/02-seed.sql)
+initialize the database on the first start with an empty volume. The demo seed
+includes `P-07`, `P-08`, their production line, and synthetic maintenance
+tickets. The explainer looks up each machine by `machine_id` and includes up to
+three resolved tickets for that machine. The alert event ID doubles as the
+incident ID in PostgreSQL.
+
+PostgreSQL is available on the Compose network. The `postgres-data` volume
+persists across `docker compose down`. Set `POSTGRES_PASSWORD` before the first
+startup to override the local demo default. To inspect stored incidents:
+
+```bash
+docker compose -f deployment/compose.yaml exec postgres psql -U iot_demo -d industrial_iot -c \
+  'SELECT incident_id, machine_id, explanation_status FROM incidents ORDER BY detected_at DESC LIMIT 10;'
+```
+
+## RAG corpus
+
+The [raw corpus](llm-explainer/rag/raw/) contains fictional English documents
+in `manuals`, `guidances`, and `tickets`. Each `.txt` file is indexed as one
+complete chunk. The [manifest](llm-explainer/rag/manifest.json) lists each file's
+date, fault type, and applicable machine or model. Dates are included as source
+metadata.
+
+For an existing PostgreSQL volume, apply the RAG schema once after starting the
+updated PostgreSQL service. This adds the vector extension and corpus table to
+the existing database:
+
+```bash
+docker compose -f deployment/compose.yaml up -d --wait postgres
+docker compose -f deployment/compose.yaml exec -T postgres psql -X -v ON_ERROR_STOP=1 \
+  -U iot_demo -d industrial_iot -f /docker-entrypoint-initdb.d/03-rag.sql
+```
+
+Edit the text files and manifest, then refresh the indexed corpus:
+
+```bash
+docker compose -f deployment/compose.yaml run --rm --no-deps llm-explainer python src/ingest.py
+```
+
+The refresh replaces the previous corpus in a single transaction. The worker
+filters documents by machine or model and alert fault category, then uses
+pgvector cosine distance to select up to three sources. The model receives the
+full text and source metadata, and can cite a document by its filename stem.
+The default embedding model is `all-minilm:22m`. Set `OLLAMA_EMBED_MODEL` to
+use another 384-dimensional model and re-ingest the corpus. If RAG retrieval
+is unavailable, the worker logs the error and uses the incident and database
+evidence for the explanation.
+
+## Train the Isolation Forest
+
+Run [the training notebook](notebooks/train_isolation_forest.ipynb) from the
+repository root with Python 3.13:
+
+```bash
+python3.13 -m venv /tmp/industrial-iot-training
+source /tmp/industrial-iot-training/bin/activate
+python -m pip install -r notebooks/requirements.txt
+jupyter execute --inplace --timeout=120 notebooks/train_isolation_forest.ipynb
+```
+
+The notebook fits one model per machine on normal 30-second windows, selects
+thresholds on a separate validation period, and reports held-out window and
+event metrics. It writes the generated CSV splits and `test_stream.json` to
+`notebooks/data/`. The replay JSON keeps the original timestamps and omits
+ground-truth labels. Scheduled missing readings use JSON nulls.
+
+The fitted bundle, model metadata, and test results are written to
+`notebooks/artifacts/`. Both output folders are regenerated by the notebook.
+The Docker demo currently uses the randomized detector. The replay fixture and
+trained models are ready for the later streaming integration.
 
 References: [Docker Compose up](https://docs.docker.com/reference/cli/docker/compose/up/),
 [Docker Compose down](https://docs.docker.com/reference/cli/docker/compose/down/),

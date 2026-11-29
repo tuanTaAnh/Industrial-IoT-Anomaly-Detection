@@ -1,0 +1,7 @@
+Fictional Maintenance Ticket RAG-T-302 | P-08 | 2026-03-11
+
+Reported symptom: Feedback speed changed between consecutive readings near a shift handover.
+
+Evidence reviewed: The drive event export recorded a deliberate setpoint change. The speed command and feedback moved together after a short ramp. The controls team confirmed the mode change in the operator log.
+
+Resolution: The ticket was closed as an expected operational transition. The handover record was updated with the setpoint change and its timestamp for future reviews.

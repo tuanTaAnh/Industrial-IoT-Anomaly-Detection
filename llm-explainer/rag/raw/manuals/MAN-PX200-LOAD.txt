@@ -1,0 +1,7 @@
+PX-200 Demo Manual | Load Review | Revisions B and C
+
+Scope: This fictional manual describes the reported motor load percentage on PX-200 circulation pumps. Compare load with the same machine's prior readings at similar speed and operating conditions.
+
+Interpretation: Process demand and a change in operating mode can shift the observed load. A sustained change with stable speed warrants review of available flow, pressure, and operator logs. A single load reading cannot establish a sustained condition or confirm the physical cause.
+
+Review: Record the last normal interval and the sensor time range under review. Where flow or pressure records are missing, note that limit in the handover.

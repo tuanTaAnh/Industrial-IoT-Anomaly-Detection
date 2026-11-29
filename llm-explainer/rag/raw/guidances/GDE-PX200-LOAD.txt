@@ -1,0 +1,5 @@
+Cooling Line Demo Guidance | Load Alert Handover
+
+Capture the flagged load and speed readings with the machine ID and timestamp. Review the process demand log, operator entries, and any available flow and pressure recordings for the same interval. Note whether the workstation displays a single sample or a sequence of readings.
+
+Forward sustained load changes to the operations team with the comparable baseline and relevant process records. If a baseline is unavailable, request it and state which operating conditions could not be compared.

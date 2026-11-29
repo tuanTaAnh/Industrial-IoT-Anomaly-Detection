@@ -5,10 +5,13 @@ import json
 import logging
 import os
 
+import psycopg
 from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
 
+from database import prepare_evidence, save_explanation
 from evidence import build_evidence
 from ollama_client import explain, model_is_available
+from retrieval import retrieve_documents
 
 
 logger = logging.getLogger(__name__)
@@ -29,7 +32,9 @@ async def wait_for_model(url: str, model: str) -> None:
 async def process_alert(message, producer, url: str, model: str, timeout: float) -> None:
     """Publish one ready or failed result carrying the original alert ID."""
     try:
-        evidence = build_evidence(json.loads(message.value))
+        alert = json.loads(message.value)
+        evidence = build_evidence(alert)
+        detected_at = alert.get("timestamp") or alert["sensor_timestamp"]
         alert_id = evidence["alert_event_id"]
         if not isinstance(alert_id, str) or not alert_id:
             raise ValueError("Missing alert event ID.")
@@ -37,17 +42,39 @@ async def process_alert(message, producer, url: str, model: str, timeout: float)
         logger.warning("Ignoring malformed alert at Kafka offset %s", message.offset)
         return
 
-    result = {"alert_event_id": alert_id, "model": model, "context_source": "hardcoded_demo"}
+    result = {"alert_event_id": alert_id, "model": model, "context_source": "postgresql"}
     try:
-        result["explanation"] = await asyncio.to_thread(explain, url, model, evidence, timeout)
-        result["status"] = "ready"
-    except (OSError, KeyError, TypeError, ValueError) as error:
-        logger.warning("Explanation failed for %s: %s", alert_id, error)
+        saved = await asyncio.to_thread(prepare_evidence, evidence, detected_at)
+        if saved is None:
+            await generate_explanation(result, url, model, evidence, timeout)
+            await asyncio.to_thread(save_explanation, alert_id, result, evidence)
+        else:
+            result.update(saved, status="ready")
+    except psycopg.Error as error:
+        logger.warning("PostgreSQL operation failed for %s: %s", alert_id, error)
+        result.pop("explanation", None)
         result["status"] = "failed"
     await producer.send_and_wait(
         f"explanation.{result['status']}", json.dumps(result).encode(), key=alert_id.encode()
     )
     logger.info("Published %s explanation for %s", result["status"], alert_id)
+
+
+async def generate_explanation(result: dict, url: str, model: str, evidence: dict, timeout: float) -> None:
+    """Add the Ollama response or failure status to the Kafka result."""
+    try:
+        documents = await asyncio.to_thread(retrieve_documents, url, evidence)
+        evidence["rag_documents"] = documents
+        logger.info("RAG sources for %s: %s", result["alert_event_id"],
+                    [document["evidence_id"] for document in documents])
+    except (psycopg.Error, OSError, KeyError, TypeError, ValueError) as error:
+        logger.warning("RAG retrieval unavailable for %s: %s", result["alert_event_id"], error)
+    try:
+        result["explanation"] = await asyncio.to_thread(explain, url, model, evidence, timeout)
+        result["status"] = "ready"
+    except (OSError, KeyError, TypeError, ValueError) as error:
+        logger.warning("Explanation failed for %s: %s", result["alert_event_id"], error)
+        result["status"] = "failed"
 
 
 async def main() -> None:

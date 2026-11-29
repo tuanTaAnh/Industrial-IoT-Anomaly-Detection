@@ -1,5 +1,10 @@
 import React from 'react';
 
+const contextLabels = {
+  hardcoded_demo: 'Simulated context',
+  postgresql: 'PostgreSQL demo records',
+};
+
 /** Render a list of suggestions with the source ID for each item. */
 function EvidenceList({ items }) {
   if (!items.length) return <p>There is not enough evidence to identify a cause.</p>;
@@ -19,7 +24,7 @@ export function ExplanationDetails({ result }) {
     <div className="explanation-details">
       <h3>Alert explanation</h3>
       <p className="explanation-state">
-        {result.model} · {result.context_source === 'hardcoded_demo' ? 'Simulated context' : 'Event context'}
+        {result.model} · {contextLabels[result.context_source] ?? 'Event context'}
       </p>
       <dl>
         <dt>Observed readings</dt><dd>{explanation.observed_condition}</dd>

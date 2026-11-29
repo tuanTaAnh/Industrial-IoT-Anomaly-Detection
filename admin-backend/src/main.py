@@ -9,6 +9,7 @@ from aiokafka import AIOKafkaConsumer
 from fastapi import FastAPI, WebSocket
 
 from event_statistics import EventStatistics
+from incident_evidence import router as incident_evidence_router
 from kafka_events import EVENT_TYPES, forward_events
 from live_stream import LiveStream
 
@@ -43,6 +44,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+app.include_router(incident_evidence_router)
 
 
 @app.get("/api/statistics")

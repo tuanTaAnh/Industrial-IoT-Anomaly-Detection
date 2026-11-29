@@ -1,0 +1,5 @@
+Cooling Line Demo Guidance | Sensor Signal Alert Handover
+
+Review the affected channel for gaps, duplicates, repeated values, and isolated spikes. Compare its timestamps with neighboring samples and other channels on the same machine. Include available gateway status messages and identify whether the issue affects one sensor or several.
+
+If the pattern repeats, send the sample interval and relevant logs to instrumentation support. Where only the trigger reading is available, request the surrounding sequence and the channel's quality flags.

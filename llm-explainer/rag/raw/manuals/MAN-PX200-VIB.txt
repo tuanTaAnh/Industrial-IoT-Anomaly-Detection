@@ -1,0 +1,7 @@
+PX-200 Demo Manual | Vibration Review | Revisions B and C
+
+Scope: This fictional manual applies to PX-200 circulation pumps. Overall vibration is logged as RMS velocity in mm/s. Operating speed and load affect the reading, so compare it with previous readings taken on the same machine under comparable conditions.
+
+Interpretation: A sustained rise at steady speed and load can have several explanations, including changes in mounting, coupling alignment, or bearing condition. A single RMS value cannot distinguish these. Useful additional records include a vibration trend, a vibration spectrum, and the latest maintenance notes.
+
+Review: Record which measurement channel and timestamp were involved. Forward the readings and supporting records to qualified maintenance staff if the trend persists.

@@ -1,0 +1,5 @@
+Cooling Line Demo Guidance | Vibration Alert Handover
+
+For a vibration alert, record the machine ID, sample time, vibration, speed, and motor load. Pull the surrounding vibration trend and compare it with prior traces taken at comparable load and speed. Include the latest work order when one is available.
+
+If the trend shows a sustained increase, send the trend, operating readings, and work order to mechanical maintenance for review. If the alert includes only one sample, state that the trend is unavailable. Confirmed cause and follow-up actions are recorded by the maintenance team.
