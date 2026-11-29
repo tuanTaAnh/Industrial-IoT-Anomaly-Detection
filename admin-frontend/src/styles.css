@@ -50,16 +50,24 @@ a { color: inherit; text-decoration: none; }
 }
 
 .sidebar { padding: 24px 14px; background: var(--surface); border-right: 1px solid var(--border); }
+.sidebar nav { display: flex; flex-direction: column; gap: 5px; }
 .nav-link {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 11px 13px;
   border-radius: 8px;
-  color: var(--blue);
-  background: #eaf1ff;
+  color: var(--muted);
   font-weight: 700;
   font-size: .9rem;
+}
+.nav-link:hover, .nav-link[aria-current="page"] { color: var(--blue); background: #eaf1ff; }
+.ticket-icon {
+  width: 17px;
+  height: 13px;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+  background: linear-gradient(currentColor, currentColor) center / 6px 1px no-repeat;
 }
 .monitor-icon {
   position: relative;
@@ -87,6 +95,59 @@ h1 { margin: 0 0 5px; font-size: clamp(1.7rem, 3vw, 2.1rem); letter-spacing: -.0
 .status { color: #775114; background: #fff3d9; white-space: nowrap; }
 .status::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .status.connected { background: #e6f4ef; color: #176044; }
+.topbar-actions, .notification-controls { display: flex; align-items: center; gap: 12px; }
+.new-alert-link {
+  display: block;
+  padding: 5px 9px;
+  border-radius: 6px;
+  color: #982e3b;
+  background: #fff0f1;
+  font-size: .75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.new-alert-link:hover { background: #fde1e5; }
+.notification-bell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: #233752;
+}
+.notification-bell:hover { background: #eaf1ff; }
+.bell-shape {
+  position: relative;
+  width: 13px;
+  height: 13px;
+  margin-top: -2px;
+  border: 1.5px solid currentColor;
+  border-radius: 8px 8px 2px 2px;
+}
+.bell-shape::after {
+  position: absolute;
+  content: '';
+  inset: auto 3px -4px;
+  height: 2px;
+  border-radius: 0 0 3px 3px;
+  background: currentColor;
+}
+.notification-count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 18px;
+  padding: 1px 3px;
+  border: 1px solid white;
+  border-radius: 10px;
+  text-align: center;
+  color: white;
+  background: #ac283e;
+  font-size: .66rem;
+  font-weight: 750;
+}
 
 .summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 24px; }
 .metric {
@@ -131,12 +192,51 @@ th { color: #4b5e77; background: #f5f8fc; position: sticky; top: 0; }
 .tag { background: #eaf1ff; color: #214f9f; }
 .alert-row { color: #982e3b; background: #fff3f4; }
 .alert-row .tag { color: #982e3b; background: #fde1e5; }
+.explanation-toggle {
+  margin-left: 6px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--blue);
+  background: var(--surface);
+  font: inherit;
+  font-size: .75rem;
+  cursor: pointer;
+}
+.explanation-state { color: var(--muted); font-size: .75rem; }
+.alert-row .explanation-state { display: inline-block; margin-left: 6px; }
+.explanation-cell { white-space: normal; background: #f8fafd; }
+.explanation-details { max-width: 55rem; padding-block: 3px; line-height: 1.5; }
+.explanation-details h3 { margin: 0; font-size: .95rem; }
+.explanation-details p, .explanation-details ul, .explanation-details dd { margin: 0; }
+.explanation-details dt { margin-top: 8px; font-weight: 700; }
+.explanation-details ul { padding-left: 20px; }
 .empty { color: var(--muted); padding: 24px 15px; }
+.ticket-back { display: inline-block; margin-bottom: 8px; color: var(--blue); font-size: .84rem; }
+.ticket-back:hover { text-decoration: underline; }
+.ticket-panel { max-width: 900px; }
+.ticket-panel-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 18px; }
+.ticket-panel-heading h2 { margin: 0; font-size: 1.05rem; }
+.ticket-state, .ticket-new { display: inline-block; padding: 4px 8px; border-radius: 6px; font-size: .75rem; font-weight: 680; }
+.ticket-state--pending { color: #775114; background: #fff3d9; }
+.ticket-state--ready { color: #176044; background: #e6f4ef; }
+.ticket-state--failed, .ticket-new { color: #982e3b; background: #fde1e5; }
+.ticket-readings { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 4px 18px 18px; }
+.ticket-readings dt, .ticket-list-time { color: var(--muted); font-size: .8rem; }
+.ticket-readings dd { margin: 5px 0 0; font-weight: 650; overflow-wrap: anywhere; }
+.ticket-explanation { padding: 14px 18px 18px; border-top: 1px solid var(--border); }
+.ticket-list { list-style: none; margin: 0; padding: 0; }
+.ticket-list li + li { border-top: 1px solid var(--border); }
+.ticket-list a { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 14px 18px; }
+.ticket-list a:hover { background: #f5f8fc; }
+.ticket-list-time, .ticket-new { margin-left: 10px; }
+.ticket-empty { margin: 0; padding: 16px 18px; color: var(--muted); }
 
 @media (max-width: 800px) {
   .dashboard { --topbar-height: 56px; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .topbar { padding: 0 16px; }
   .sidebar { padding: 8px 16px; border-right: 0; border-bottom: 1px solid var(--border); }
+  .sidebar nav { flex-direction: row; }
   .nav-link { width: fit-content; padding: 8px 13px; }
   .workspace { padding-top: 22px; }
   .summary-grid { gap: 10px; }
@@ -144,6 +244,13 @@ th { color: #4b5e77; background: #f5f8fc; position: sticky; top: 0; }
 }
 
 @media (max-width: 520px) {
+  .topbar, .topbar-actions, .notification-controls { gap: 7px; }
+  .topbar .status { max-width: 20vw; white-space: normal; font-size: .65rem; }
+  .brand { gap: 6px; font-size: .85rem; white-space: nowrap; }
+  .brand-mark { width: 25px; height: 25px; }
+  .new-alert-link { padding-inline: 5px; font-size: .68rem; max-width: 33vw; overflow: hidden; text-overflow: ellipsis; }
+  .notification-bell { width: 30px; height: 30px; }
   .summary-grid { grid-template-columns: minmax(0, 1fr); }
   .metric { min-height: 0; }
+  .ticket-readings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

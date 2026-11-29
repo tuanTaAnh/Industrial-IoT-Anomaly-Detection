@@ -3,15 +3,24 @@
 import asyncio
 import os
 from contextlib import asynccontextmanager
+from typing import Literal
 
 from aiokafka import AIOKafkaConsumer
 from fastapi import FastAPI, WebSocket
 
+from event_statistics import EventStatistics
 from kafka_events import EVENT_TYPES, forward_events
 from live_stream import LiveStream
 
 
 stream = LiveStream()
+statistics = EventStatistics()
+
+
+def publish_event(event: dict) -> None:
+    """Aggregate the event and forward it to live WebSocket clients."""
+    statistics.record(event)
+    stream.publish(event)
 
 
 @asynccontextmanager
@@ -25,7 +34,7 @@ async def lifespan(app: FastAPI):
         auto_offset_reset="latest",
     )
     async with consumer:
-        task = asyncio.create_task(forward_events(consumer, stream.publish))
+        task = asyncio.create_task(forward_events(consumer, publish_event))
         try:
             yield
         finally:
@@ -34,6 +43,12 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+
+
+@app.get("/api/statistics")
+async def event_statistics(window: Literal["15m", "24h", "7d"] = "15m") -> dict:
+    """Return counts for the selected dashboard period."""
+    return statistics.snapshot(window)
 
 
 @app.websocket("/ws")

@@ -47,6 +47,18 @@ services:
       kafka:
         condition: service_healthy
 
+  llm-explainer:
+    build: ../llm-explainer
+    init: true
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      OLLAMA_BASE_URL: "${OLLAMA_BASE_URL:-http://host.docker.internal:11434}"
+      OLLAMA_MODEL: "${OLLAMA_MODEL:-qwen3.5:4b}"
+      OLLAMA_TIMEOUT_SECONDS: "${OLLAMA_TIMEOUT_SECONDS:-120}"
+    depends_on:
+      kafka:
+        condition: service_healthy
+
   admin-frontend:
     build: ../admin-frontend
     ports:

@@ -6,7 +6,12 @@ import logging
 from aiokafka import AIOKafkaConsumer
 
 
-EVENT_TYPES = {"telemetry": "sensor", "anomaly.detected": "alert"}
+EVENT_TYPES = {
+    "telemetry": "sensor",
+    "anomaly.detected": "alert",
+    "explanation.ready": "explanation",
+    "explanation.failed": "explanation",
+}
 logger = logging.getLogger("uvicorn.error")
 
 

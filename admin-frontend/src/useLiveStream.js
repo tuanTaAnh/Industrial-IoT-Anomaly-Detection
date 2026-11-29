@@ -1,11 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 const MAX_EVENTS = 100;
+const MAX_TICKETS = 100;
 
-/** Subscribe to the live stream and retain the latest 100 rows. */
+/** Subscribe to the live stream and retain logs, tickets, and explanations. */
 export function useLiveStream() {
   const [status, setStatus] = useState('connecting');
   const [events, setEvents] = useState([]);
+  const [tickets, setTickets] = useState([]);
+  const [explanations, setExplanations] = useState(() => new Map());
+
+  /** Clear the unread badge for a ticket when it is opened. */
+  const markTicketRead = useCallback((id) => {
+    setTickets((current) => current.map((ticket) =>
+      ticket.alert.event_id === id && ticket.unread ? { ...ticket, unread: false } : ticket
+    ));
+  }, []);
 
   useEffect(() => {
     let socket;
@@ -21,11 +31,27 @@ export function useLiveStream() {
       socket.onmessage = (message) => {
         try {
           const event = JSON.parse(message.data);
-          if (event?.payload?.event_id && ['sensor', 'alert'].includes(event.type)) {
-            setEvents((current) => [event, ...current].slice(0, MAX_EVENTS));
+          if (event?.type === 'explanation' && event.payload?.alert_event_id) {
+            setExplanations((current) => {
+              const next = new Map(current);
+              next.delete(event.payload.alert_event_id);
+              next.set(event.payload.alert_event_id, event.payload);
+              if (next.size > MAX_EVENTS) next.delete(next.keys().next().value);
+              return next;
+            });
+          } else if (event?.payload?.event_id && ['sensor', 'alert'].includes(event.type)) {
+            setEvents((current) => [event, ...current.filter(
+              (row) => row.payload.event_id !== event.payload.event_id
+            )].slice(0, MAX_EVENTS));
+            if (event.type === 'alert') {
+              const alert = event.payload;
+              setTickets((current) => current.some((ticket) => ticket.alert.event_id === alert.event_id)
+                ? current
+                : [{ alert, unread: true }, ...current].slice(0, MAX_TICKETS));
+            }
           }
         } catch (error) {
-          console.warn('Bỏ qua sự kiện WebSocket không hợp lệ', error);
+          console.warn('Ignoring an invalid WebSocket event', error);
         }
       };
       socket.onclose = () => {
@@ -46,5 +72,5 @@ export function useLiveStream() {
     };
   }, []);
 
-  return { status, events };
+  return { status, events, tickets, explanations, markTicketRead };
 }

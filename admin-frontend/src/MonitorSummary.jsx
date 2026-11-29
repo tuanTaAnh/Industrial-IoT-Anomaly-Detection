@@ -6,7 +6,8 @@ function VibrationTrend({ readings, machine }) {
   if (readings.length === 0) return null;
   const max = Math.max(...readings, 1);
   return (
-    <div className="trend" role="img" aria-label={`Độ rung gần đây của máy ${machine}, ${readings.length} mẫu`}>
+    <div className="trend" role="img"
+      aria-label={`Recent vibration for machine ${machine}, ${readings.length} ${readings.length === 1 ? 'sample' : 'samples'}`}>
       {readings.map((value, index) => (
         <span key={index} style={{ height: `${Math.max(3, value / max * 100)}%` }} />
       ))}
@@ -24,22 +25,24 @@ export function MonitorSummary({ events, machineCount, machine }) {
   const latest = recent[0];
 
   return (
-    <section className="summary-grid" aria-label="Tóm tắt Monitor">
+    <section className="summary-grid" aria-label="Monitoring summary">
       <article className="metric metric--blue">
-        <h2>Mẫu cảm biến</h2>
+        <h2>Sensor samples</h2>
         <p className="metric-value">{formatNumber(sensors.length)}</p>
-        <p className="metric-note">{formatNumber(machineCount)} máy trong log gần đây</p>
+        <p className="metric-note">{formatNumber(machineCount)} {machineCount === 1 ? 'machine' : 'machines'} in the recent log</p>
       </article>
       <article className="metric metric--teal">
-        <h2>Độ rung mới nhất</h2>
+        <h2>Latest vibration</h2>
         <p className="metric-value">{latest === undefined ? '—' : formatNumber(latest)} <span>mm/s</span></p>
-        <p className="metric-note">{recent.length ? `Máy ${machine} · ${recent.length} mẫu gần đây` : 'Đang chờ số đo'}</p>
+        <p className="metric-note">{recent.length
+          ? `Machine ${machine} · ${recent.length} recent ${recent.length === 1 ? 'sample' : 'samples'}`
+          : 'Waiting for readings'}</p>
         <VibrationTrend readings={recent.reverse()} machine={machine} />
       </article>
       <article className="metric metric--red">
-        <h2>Cảnh báo giả lập</h2>
+        <h2>Simulated alerts</h2>
         <p className="metric-value">{formatNumber(events.length - sensors.length)}</p>
-        <p className="metric-note">Trong tối đa 100 sự kiện gần nhất</p>
+        <p className="metric-note">In the latest 100 events</p>
       </article>
     </section>
   );
