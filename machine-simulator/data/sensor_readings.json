@@ -1,0 +1,10 @@
+[
+  {"machine_id":"P-07","vibration_rms_mm_s":3.1,"motor_rpm":1450,"load_pct":70},
+  {"machine_id":"P-08","vibration_rms_mm_s":2.6,"motor_rpm":1480,"load_pct":65},
+  {"machine_id":"P-07","vibration_rms_mm_s":3.3,"motor_rpm":1451,"load_pct":71},
+  {"machine_id":"P-08","vibration_rms_mm_s":2.8,"motor_rpm":1478,"load_pct":66},
+  {"machine_id":"P-07","vibration_rms_mm_s":3.4,"motor_rpm":1449,"load_pct":72},
+  {"machine_id":"P-08","vibration_rms_mm_s":2.7,"motor_rpm":1479,"load_pct":65},
+  {"machine_id":"P-07","vibration_rms_mm_s":3.2,"motor_rpm":1450,"load_pct":71},
+  {"machine_id":"P-08","vibration_rms_mm_s":2.5,"motor_rpm":1481,"load_pct":64}
+]
