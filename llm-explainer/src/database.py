@@ -13,11 +13,11 @@ def prepare_evidence(evidence: dict, detected_at: str) -> dict | None:
         conn.execute(
             """
             INSERT INTO incidents (incident_id, machine_id, detected_at,
-                                   simulated_fault_category, sensor_snapshot)
+                                   alert_category, sensor_snapshot)
             VALUES (%s, %s, %s, %s, %s)
             ON CONFLICT (incident_id) DO NOTHING
             """,
-            (incident_id, machine_id, detected_at, evidence["simulated_fault_category"],
+            (incident_id, machine_id, detected_at, evidence["alert_category"],
              Jsonb(evidence["reading"])),
         )
         incident = conn.execute(

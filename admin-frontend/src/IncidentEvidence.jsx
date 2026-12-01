@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { formatMeasurement } from './utils/formatters.js';
+import { DetectorSummary, SensorReadingItems } from './SensorReadings.jsx';
 import './incident-evidence.css';
 
 /** Display the captured sensor reading, machine records, and retrieved documents. */
@@ -11,14 +11,16 @@ function EvidenceSummary({ evidence }) {
     <div className="evidence-summary">
       <section>
         <h3>Sensor and detector</h3>
-        <p>Vibration {formatMeasurement(reading.vibration_rms_mm_s, ' mm/s')} · Speed {formatMeasurement(reading.motor_rpm, ' RPM')} · Load {formatMeasurement(reading.load_pct, '%')}</p>
+        <dl className="ticket-readings"><SensorReadingItems reading={reading} /></dl>
         <p><time dateTime={reading.timestamp}>{reading.timestamp}</time> · <span className="reference">{reading.evidence_id}</span></p>
-        <p>{evidence.simulated_fault_category} · {evidence.detector}</p>
+        {reading.source_timestamp && <p>SKAB source time: {reading.source_timestamp}</p>}
+        <p>{evidence.alert_category ?? evidence.simulated_fault_category}</p>
+        {typeof evidence.detector === 'string' ? <p>{evidence.detector}</p> : <DetectorSummary detector={evidence.detector} />}
       </section>
       <section>
         <h3>Machine and production line</h3>
         <p><strong>{asset.machine_name}</strong> ({evidence.machine_id}) · {asset.machine_type}</p>
-        <p>{asset.manufacturer} {asset.model_name} · Revision {asset.model_revision} · {asset.production_year}</p>
+        {asset.model_name && <p>{asset.manufacturer} {asset.model_name} · Revision {asset.model_revision} · {asset.production_year}</p>}
         <p>{asset.line_name} ({asset.line_id}) · {asset.factory_name} · <span className="reference">{asset.evidence_id}</span></p>
       </section>
       <section>

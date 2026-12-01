@@ -1,8 +1,9 @@
 import React from 'react';
 import { ExplanationDetails } from './ExplanationDetails.jsx';
 import { IncidentEvidence } from './IncidentEvidence.jsx';
+import { DetectorSummary, SensorReadingItems } from './SensorReadings.jsx';
 import { ticketHref } from './ticketRoutes.js';
-import { formatMeasurement, formatTime } from './utils/formatters.js';
+import { formatTime } from './utils/formatters.js';
 
 const STATUS_LABELS = {
   pending: 'LLM explanation in progress',
@@ -27,7 +28,9 @@ function TicketDetails({ alert, result }) {
       <header className="page-heading">
         <a className="ticket-back" href="#tickets">‹ All tickets</a>
         <h1>Ticket · {alert.machine_id}</h1>
-        <p>{alert.fault_label || 'Unclassified'} · Simulated alert at {formatTime(alert.timestamp)}</p>
+        <p>{alert.fault_label || 'Unclassified'} · {formatTime(alert.timestamp)}
+          {alert.recording_id && ` · ${alert.recording_id}`}</p>
+        <DetectorSummary detector={alert.detector} />
       </header>
       <section className="log-panel ticket-panel" aria-label="Ticket details">
         <div className="ticket-panel-heading">
@@ -35,9 +38,7 @@ function TicketDetails({ alert, result }) {
           <TicketStatus result={result} announce />
         </div>
         <dl className="ticket-readings">
-          <div><dt>Vibration</dt><dd>{formatMeasurement(alert.vibration_rms_mm_s, ' mm/s')}</dd></div>
-          <div><dt>Motor speed</dt><dd>{formatMeasurement(alert.motor_rpm, ' RPM')}</dd></div>
-          <div><dt>Load</dt><dd>{formatMeasurement(alert.load_pct, '%')}</dd></div>
+          <SensorReadingItems reading={alert} />
           <div><dt>Sample ID</dt><dd className="reference" title={alert.sensor_event_id}>
             {alert.sensor_event_id?.slice(0, 8) ?? '—'}
           </dd></div>

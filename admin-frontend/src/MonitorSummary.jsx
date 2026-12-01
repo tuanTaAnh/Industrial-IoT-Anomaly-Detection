@@ -1,10 +1,11 @@
 import React from 'react';
+import { formatSensor } from './SensorReadings.jsx';
 import { formatNumber } from './utils/formatters.js';
 
 /** Plot up to twelve recent readings from the machine shown on the card. */
 function VibrationTrend({ readings, machine }) {
   if (readings.length === 0) return null;
-  const max = Math.max(...readings, 1);
+  const max = Math.max(...readings, .0001);
   return (
     <div className="trend" role="img"
       aria-label={`Recent vibration for machine ${machine}, ${readings.length} ${readings.length === 1 ? 'sample' : 'samples'}`}>
@@ -21,7 +22,7 @@ export function MonitorSummary({ events, machineCount, machine }) {
   const recent = sensors
     .filter(({ payload }) => payload.machine_id === machine)
     .slice(0, 12)
-    .map(({ payload }) => payload.vibration_rms_mm_s);
+    .map(({ payload }) => payload.sensors?.accel_1_rms_g);
   const latest = recent[0];
   const measured = recent.filter(Number.isFinite);
 
@@ -33,15 +34,15 @@ export function MonitorSummary({ events, machineCount, machine }) {
         <p className="metric-note">{formatNumber(machineCount)} {machineCount === 1 ? 'machine' : 'machines'} in the recent log</p>
       </article>
       <article className="metric metric--teal">
-        <h2>Latest vibration</h2>
-        <p className="metric-value">{Number.isFinite(latest) ? <>{formatNumber(latest)} <span>mm/s</span></> : '—'}</p>
+        <h2>Latest vibration · Channel 1</h2>
+        <p className="metric-value">{formatSensor(latest, ' g')}</p>
         <p className="metric-note">{measured.length
           ? `Machine ${machine} · ${measured.length} recent ${measured.length === 1 ? 'sample' : 'samples'}`
           : 'Waiting for readings'}</p>
         <VibrationTrend readings={measured.reverse()} machine={machine} />
       </article>
       <article className="metric metric--red">
-        <h2>Simulated alerts</h2>
+        <h2>Anomaly alerts</h2>
         <p className="metric-value">{formatNumber(events.length - sensors.length)}</p>
         <p className="metric-note">In the latest 100 events</p>
       </article>

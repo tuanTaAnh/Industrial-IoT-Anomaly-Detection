@@ -1,0 +1,3 @@
+Synthetic demo guidance for sensor data quality.
+
+Inspect the source time sequence for gaps, duplicates, repeated values, and isolated spikes. Compare a changed channel against the remaining channels and review available quality flags or instrument logs. Keep the replay clock separate from source time when measuring a change. Report the dimensions and duration of the available evidence.

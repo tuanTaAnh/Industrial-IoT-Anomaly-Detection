@@ -1,0 +1,3 @@
+Synthetic demo guidance for reviewing thermal and electrical readings.
+
+Compare motor temperature and circulating fluid temperature separately. Check whether motor current changes alongside voltage or temperature. Review supply and operating logs before distinguishing an electrical supply issue, a change in process conditions, or a temperature sensor issue. Record the observed window and hand over persistent changes to qualified maintenance staff.

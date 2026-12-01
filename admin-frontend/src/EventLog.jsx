@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { ExplanationDetails } from './ExplanationDetails.jsx';
-import { formatMeasurement, formatTime } from './utils/formatters.js';
+import { SKAB_CHANNELS, formatSensor } from './SensorReadings.jsx';
+import { formatTime } from './utils/formatters.js';
 
-/** Show sensor values or a simulated alert with its source reading ID. */
+/** Show sensor values or an alert with its source reading ID. */
 function LogRow({ event, result }) {
   const [expanded, setExpanded] = useState(false);
   const { type, payload } = event;
@@ -13,7 +14,7 @@ function LogRow({ event, result }) {
     <tr className={alert ? 'alert-row' : undefined}>
       <td><time dateTime={payload.timestamp}>{formatTime(payload.timestamp)}</time></td>
       <td>
-        <span className="tag">{alert ? 'ALERT · Simulated' : 'SENSOR'}</span>
+        <span className="tag">{alert ? 'ALERT' : 'SENSOR'}</span>
         {alert && <span className="explanation-state">{payload.fault_label || 'Unclassified'}</span>}
         {alert && result?.status === 'ready' && (
           <button className="explanation-toggle" type="button" aria-expanded={expanded}
@@ -28,14 +29,12 @@ function LogRow({ event, result }) {
         )}
       </td>
       <td className="machine-id">{payload.machine_id}</td>
-      <td>{formatMeasurement(payload.vibration_rms_mm_s, ' mm/s')}</td>
-      <td>{formatMeasurement(payload.motor_rpm, ' RPM')}</td>
-      <td>{formatMeasurement(payload.load_pct, '%')}</td>
+      {SKAB_CHANNELS.map(([key, , unit]) => <td key={key}>{formatSensor(payload.sensors?.[key], unit)}</td>)}
       <td className="reference" title={reference}>{reference.slice(0, 8)}</td>
     </tr>
     {alert && result?.status === 'ready' && (
       <tr hidden={!expanded} id={`explanation-${payload.event_id}`}>
-        <td className="explanation-cell" colSpan={7}><ExplanationDetails result={result} /></td>
+        <td className="explanation-cell" colSpan={SKAB_CHANNELS.length + 4}><ExplanationDetails result={result} /></td>
       </tr>
     )}
     </>
@@ -75,12 +74,12 @@ export function EventLog({
         <table>
           <thead><tr>
             <th scope="col">Time</th><th scope="col">Type</th><th scope="col">Machine</th>
-            <th scope="col">Vibration</th><th scope="col">Motor speed</th><th scope="col">Load</th>
+          {SKAB_CHANNELS.map(([key, label]) => <th key={key} scope="col">{label}</th>)}
             <th scope="col">Sample ID</th>
           </tr></thead>
           <tbody>
             {events.length === 0 && (
-              <tr><td className="empty" colSpan="7">
+              <tr><td className="empty" colSpan={SKAB_CHANNELS.length + 4}>
                 {totalEvents === 0 ? 'Waiting for sensor readings…' : 'No events match the filters.'}
               </td></tr>
             )}
