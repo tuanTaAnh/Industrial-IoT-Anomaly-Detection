@@ -3,6 +3,7 @@ import { AlertNotifications } from './AlertNotifications.jsx';
 import { EventLog } from './EventLog.jsx';
 import { MonitorSummary } from './MonitorSummary.jsx';
 import { StatisticsPage } from './StatisticsPage.jsx';
+import { StreamingControl } from './StreamingControl.jsx';
 import { TicketPage } from './TicketPage.jsx';
 import { ticketHref, useDashboardLocation } from './ticketRoutes.js';
 import { useLiveStream } from './useLiveStream.js';
@@ -67,9 +68,12 @@ export function LiveMonitor() {
             detailRequested={detailRequested} />
         ) : (
           <>
-            <header className="page-heading">
-              <h1>Live Monitor</h1>
-              <p>Live sensor readings and alerts from simulated machines.</p>
+            <header className="page-heading monitor-heading">
+              <div>
+                <h1>Live Monitor</h1>
+                <p>Live sensor readings and alerts from simulated machines.</p>
+              </div>
+              <StreamingControl />
             </header>
             <MonitorSummary events={events} machineCount={machines.length} machine={machine || machines[0]} />
             <EventLog
