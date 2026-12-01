@@ -10,5 +10,11 @@
   {"file": "tickets/RAG-T-301.txt", "document_date": "2026-02-10", "fault_type": "high_vibration", "machine_id": "P-07"},
   {"file": "tickets/RAG-T-302.txt", "document_date": "2026-03-11", "fault_type": "motor_speed_deviation", "machine_id": "P-08"},
   {"file": "tickets/RAG-T-303.txt", "document_date": "2026-04-22", "fault_type": "abnormal_load", "machine_id": "P-07"},
-  {"file": "tickets/RAG-T-304.txt", "document_date": "2026-05-18", "fault_type": "sensor_signal_fault", "machine_id": "P-08"}
+  {"file": "tickets/RAG-T-304.txt", "document_date": "2026-05-18", "fault_type": "sensor_signal_fault", "machine_id": "P-08"},
+  {"file": "manuals/MAN-SKAB-FLOW-PRESSURE.txt", "document_date": "2020-01-02", "fault_type": "flow_pressure", "machine_id": "PUMP-01"},
+  {"file": "manuals/MAN-SKAB-VIBRATION.txt", "document_date": "2020-01-02", "fault_type": "vibration", "machine_id": "PUMP-01"},
+  {"file": "guidances/GDE-SKAB-THERMAL-ELECTRICAL.txt", "document_date": "2020-01-02", "fault_type": "thermal_electrical", "machine_id": "PUMP-01"},
+  {"file": "guidances/GDE-SKAB-SIGNAL.txt", "document_date": "2020-01-02", "fault_type": "signal_quality", "machine_id": "PUMP-01"},
+  {"file": "tickets/RAG-SKAB-DEMO-01.txt", "document_date": "2020-01-10", "fault_type": "flow_pressure", "machine_id": "PUMP-01"},
+  {"file": "tickets/RAG-SKAB-DEMO-02.txt", "document_date": "2020-01-15", "fault_type": "thermal_electrical", "machine_id": "PUMP-01"}
 ]

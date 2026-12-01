@@ -1,12 +1,14 @@
 # Industrial IoT Anomaly Detection
 
-This demo streams simulated machine sensor readings through Kafka to a live
-monitor. The IoT Processor generates simulated alerts with a configurable
-probability of 1% per reading by default. A separate worker uses Qwen 3.5 4B in
-local Ollama to generate an explanation asynchronously.
+This project replays experimental pump measurements from the
+[Skoltech Anomaly Benchmark (SKAB)](https://doi.org/10.34740/KAGGLE/DSV/1693952)
+through Kafka. Isolation Forest scores completed windows and opens anomaly
+tickets. Qwen 3.5 4B uses the sensor evidence, detector output, and synthetic
+maintenance and RAG records to generate explanations.
 
 ## Run the full stack
 
+First [train and export the SKAB artifacts](#train-the-isolation-forest).
 Start Docker Desktop and Ollama on the host. The Compose worker reaches Ollama
 through `host.docker.internal:11434` on Docker Desktop. Prepare the model, then
 build and start all seven containers from the repository root:
@@ -18,11 +20,12 @@ docker compose -f deployment/compose.yaml up -d --build
 docker compose -f deployment/compose.yaml run --rm --no-deps llm-explainer python src/ingest.py
 ```
 
-Open the [Live Monitor](http://localhost:8080). The simulator loops through
-`machine-simulator/data/test_stream.json` and publishes one reading per second
-by default. The full 14,400-reading replay takes roughly four hours per loop.
-Each event gets a live timestamp and event ID. Its `source_timestamp` identifies
-the original test row. The UI keeps the latest 100 events. Each alert displays the ID of
+Open the [Live Monitor](http://localhost:8080). The simulator loops through the
+held-out SKAB recordings at the original rate. The **Stop streaming** button
+pauses publishing at the simulator. **Resume streaming** continues at the next
+sample. Each event has a live timestamp and event ID. Its `source_timestamp`
+preserves the original timestamp without assigning a source time zone. The UI
+keeps the latest 100 events. Each alert displays the ID of
 its corresponding sensor reading. Hover over the short ID to see the full value.
 An alert appears immediately and adds an unread badge to the notification bell.
 Select the notification to open its ticket. The detail view shows
@@ -33,23 +36,24 @@ Open **View LLM evidence** on a completed ticket to inspect its saved sensor
 reading, detector context, machine records, maintenance history, and retrieved
 documents. Tickets explained before this feature have no evidence snapshot.
 
-For an existing PostgreSQL volume, apply the evidence schema before rebuilding
-the stack:
+For an existing PostgreSQL volume from the earlier demo, stop the explainer
+and apply the SKAB migration before rebuilding and starting the stack. Then
+refresh the RAG corpus using the ingestion command above.
 
 ```bash
+docker compose -f deployment/compose.yaml stop llm-explainer
 docker compose -f deployment/compose.yaml exec -T postgres psql -X -v ON_ERROR_STOP=1 \
-  -U iot_demo -d industrial_iot -f /docker-entrypoint-initdb.d/04-llm-evidence.sql
+  -U iot_demo -d industrial_iot -f /docker-entrypoint-initdb.d/05-skab.sql
 ```
 
 ## Statistics
 
-The Statistics tab shows sensor log volume, alerts over time by fault type, the
-fault distribution, and alerts by machine. Select the last 15 minutes, 24 hours,
+The Statistics tab shows sensor log volume, alerts over time by alert type, the
+alert distribution, and alerts by machine. Select the last 15 minutes, 24 hours,
 or seven days. Expand **View interval counts** for the exact counts and the
-number of distinct fault types per UTC interval.
+number of distinct alert types per UTC interval.
 
-The IoT Processor assigns a random simulated fault category when it emits an
-alert. Categories describe the demo scenario, not a diagnosis. Statistics count
+The current detector emits a generic anomaly category. Statistics count
 incoming Kafka events independently of the browser's live log. The Admin Backend
 keeps the counts in memory and resets them when it restarts.
 
@@ -103,18 +107,17 @@ during `logs -f` exits the log viewer and leaves the service running.
 
 ## Configure the demo
 
-With Kafka running, set the IoT Processor's alert probability to 100% briefly to
-check the alert flow. This produces one inference request per reading. Restore
-1% promptly to avoid a backlog in the explainer:
+Set `SAMPLE_INTERVAL_SECONDS` to scale the delay between original SKAB readings.
+For example, replay at around 20 times the original rate for a short demonstration:
 
 ```bash
-ANOMALY_PROBABILITY=1 docker compose -f deployment/compose.yaml up -d --no-deps iot-processor
+SAMPLE_INTERVAL_SECONDS=0.05 docker compose -f deployment/compose.yaml up -d --no-deps machine-simulator
 ```
 
-Restore the default 1% probability:
+Restore the original replay timing:
 
 ```bash
-ANOMALY_PROBABILITY=0.01 docker compose -f deployment/compose.yaml up -d --no-deps iot-processor
+docker compose -f deployment/compose.yaml up -d --no-deps machine-simulator
 ```
 
 Other settings are `SAMPLE_INTERVAL_SECONDS` (default `1`) and `UI_PORT` (default
@@ -129,8 +132,9 @@ On its first start, it handles new alerts once both the model and Kafka are read
 
 1. The Machine Simulator publishes readings to `telemetry`, each with a UUID
    and a UTC timestamp.
-2. The IoT Processor reads `telemetry` and publishes simulated alerts to
-   `anomaly.detected` with the originating `sensor_event_id`.
+2. The IoT Processor reads `telemetry` and applies the notebook's Isolation
+   Forest and alert rule. It publishes `anomaly.detected` with the originating
+   `sensor_event_id`, score, threshold, and window evidence.
 3. The Admin Backend forwards sensor readings and alerts over the `/ws` WebSocket.
 4. The LLM Explainer consumes the same alert in its own Kafka consumer group,
    stores the incident, and loads its sensor snapshot, machine, production line,
@@ -153,9 +157,10 @@ docker compose -f deployment/compose.yaml up -d --build --no-deps llm-explainer
 ## PostgreSQL evidence
 
 [Schema](postgres/init/01-schema.sql) and [seed data](postgres/init/02-seed.sql)
-initialize the database on the first start with an empty volume. The demo seed
-includes `P-07`, `P-08`, their production line, and synthetic maintenance
-tickets. The explainer looks up each machine by `machine_id` and includes up to
+initialize the database on the first start with an empty volume.
+[The SKAB migration](postgres/init/05-skab.sql) adds the `PUMP-01` asset,
+circulation testbed, and synthetic maintenance history while preserving older
+incidents. The explainer looks up each machine by `machine_id` and includes up to
 three resolved tickets for that machine. The alert event ID doubles as the
 incident ID in PostgreSQL.
 
@@ -193,8 +198,8 @@ docker compose -f deployment/compose.yaml run --rm --no-deps llm-explainer pytho
 ```
 
 The refresh replaces the previous corpus in a single transaction. The worker
-filters documents by machine or model and alert fault category, then uses
-pgvector cosine distance to select up to three sources. The model receives the
+filters SKAB documents by the replay asset and uses observed window changes to
+rank up to three sources by pgvector cosine distance. The model receives the
 full text and source metadata, and can cite a document by its filename stem.
 The default embedding model is `all-minilm:22m`. Set `OLLAMA_EMBED_MODEL` to
 use another 384-dimensional model and re-ingest the corpus. If RAG retrieval
@@ -213,17 +218,16 @@ python -m pip install -r notebooks/requirements.txt
 jupyter execute --inplace --timeout=120 notebooks/train_isolation_forest.ipynb
 ```
 
-The notebook fits one model per machine on normal 30-second windows, selects
-thresholds on a separate validation period, and reports held-out window and
-event metrics. It writes the generated CSV splits to `notebooks/data/` and
-exports the replay JSON to `machine-simulator/data/test_stream.json`.
-The replay JSON keeps the original timestamps and omits
-ground-truth labels. Scheduled missing readings use JSON nulls.
+The notebook downloads a [pinned SKAB revision](https://github.com/waico/SKAB/tree/b2c0d46c2971dcbfe71e26087b6d231998bb91c2/data)
+once into `notebooks/data/skab-source/`. It fits on the anomaly-free recording,
+calibrates on six complete valve experiments, and evaluates on fourteen
+held-out experiments. Each replay uses 90 seconds of unlabeled reference data.
+Windows and delay are measured on the source timeline, independently of replay speed.
 
-The fitted bundle, model metadata, and test results are written to
-`notebooks/artifacts/`. Both output folders are regenerated by the notebook.
-The simulator streams the held-out test readings. The Docker detector still
-generates randomized alerts. The model bundle is available for later integration.
+The notebook exports the runtime model to `iot-processor/model/skab.joblib`
+and the 15,827-row replay fixture to `machine-simulator/data/skab_replay.json`.
+Docker builds use these local generated artifacts. The original experiment names,
+benchmark labels, and evaluation results stay under `notebooks/artifacts/`.
 
 References: [Docker Compose up](https://docs.docker.com/reference/cli/docker/compose/up/),
 [Docker Compose down](https://docs.docker.com/reference/cli/docker/compose/down/),

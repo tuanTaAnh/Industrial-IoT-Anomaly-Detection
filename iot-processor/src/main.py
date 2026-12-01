@@ -1,38 +1,44 @@
-"""Generate simulated alerts from Kafka telemetry."""
+"""Score SKAB telemetry and publish confirmed anomalies to Kafka."""
 
 import asyncio
 import json
 import os
-import random
+from pathlib import Path
 
+import joblib
+import sklearn
 from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
 
-from alert_rule import build_alert
+from detector import Detector
 
 
 async def main() -> None:
-    """Sample an independent alert decision for each sensor event."""
-    probability = float(os.getenv("ANOMALY_PROBABILITY", "0.01"))
-    if not 0 <= probability <= 1:
-        raise ValueError("ANOMALY_PROBABILITY must be between 0 and 1.")
+    """Load the fitted notebook artifact and apply it to incoming replay windows."""
+    bundle = joblib.load(Path(__file__).resolve().parents[1] / "model" / "skab.joblib")
+    if bundle["sklearn_version"] != sklearn.__version__:
+        raise ValueError("The SKAB artifact requires the scikit-learn version used for training.")
+    detector = Detector(bundle)
 
     kafka = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092")
     consumer = AIOKafkaConsumer(
         "telemetry",
         bootstrap_servers=kafka,
-        group_id="iot-processor",
+        group_id="iot-processor-skab",
         auto_offset_reset="latest",
     )
     async with AIOKafkaProducer(bootstrap_servers=kafka) as producer, consumer:
-        print(f"Listening to telemetry with alert probability {probability:g}.")
+        print(f"Listening to SKAB telemetry with {bundle['version']}.")
         async for message in consumer:
-            if random.random() >= probability:
+            reading = json.loads(message.value)
+            if "replay_id" not in reading:
                 continue
-            alert = build_alert(json.loads(message.value))
+            alert = detector.add(reading)
+            if alert is None:
+                continue
             await producer.send_and_wait(
                 "anomaly.detected", value=json.dumps(alert).encode(), key=message.key
             )
-            print(f"Simulated alert for {alert['machine_id']}: {alert['sensor_event_id']}")
+            print(f"Anomaly for {alert['machine_id']}: {alert['event_id']}")
 
 
 if __name__ == "__main__":

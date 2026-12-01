@@ -71,7 +71,7 @@ export function LiveMonitor() {
             <header className="page-heading monitor-heading">
               <div>
                 <h1>Live Monitor</h1>
-                <p>Live sensor readings and alerts from simulated machines.</p>
+                <p>Replayed SKAB pump measurements and live anomaly alerts.</p>
               </div>
               <StreamingControl />
             </header>

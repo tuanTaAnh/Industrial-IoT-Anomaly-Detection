@@ -1,0 +1,3 @@
+Synthetic demo maintenance case. This ticket describes a fictional pump exercise.
+
+Motor temperature rose while circulating fluid temperature remained stable. The maintenance team documented reduced ventilation in its fictional exercise. They compared temperature and current trends following scheduled maintenance. Another case requires independent evidence before making the same diagnosis.

@@ -44,13 +44,13 @@ function StatisticsDashboard({ data, window }) {
     <>
       <div className="summary-grid">
         <article className="metric metric--blue"><h2>Sensor logs received</h2><p className="metric-value">{formatNumber(logs)}</p></article>
-        <article className="metric metric--red"><h2>Simulated alerts</h2><p className="metric-value">{formatNumber(alerts)}</p></article>
-        <article className="metric metric--teal"><h2>Distinct fault types</h2><p className="metric-value">{formatNumber(faults.length)}</p></article>
+        <article className="metric metric--red"><h2>Anomaly alerts</h2><p className="metric-value">{formatNumber(alerts)}</p></article>
+        <article className="metric metric--teal"><h2>Distinct alert types</h2><p className="metric-value">{formatNumber(faults.length)}</p></article>
       </div>
       <div className="statistics-grid">
         <section className="log-panel chart-panel"><h2>Sensor volume</h2><VolumeChart series={series} labels={labels} /></section>
         <section className="log-panel chart-panel"><h2>Alerts over time</h2><FaultTimeline series={series} labels={labels} faults={faults} /></section>
-        <section className="log-panel chart-panel"><h2>Fault type breakdown</h2><FaultDistribution faults={faults} total={alerts} /></section>
+        <section className="log-panel chart-panel"><h2>Alert type breakdown</h2><FaultDistribution faults={faults} total={alerts} /></section>
         <section className="log-panel chart-panel"><h2>Alerts by machine</h2><MachineRanking machines={machines} /></section>
       </div>
       <IntervalTable series={series} labels={labels} faults={faults} />
@@ -66,7 +66,7 @@ export function StatisticsPage() {
   return (
     <>
       <header className="page-heading statistics-heading">
-        <div><h1>Statistics</h1><p>Sensor traffic and simulated faults by time period. All times are UTC.</p></div>
+        <div><h1>Statistics</h1><p>Sensor traffic and anomaly alerts by time period. All times are UTC.</p></div>
         <label className="statistics-period">Period
           <select value={window} onChange={(event) => setWindow(event.target.value)}>
             {Object.entries(PERIODS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}

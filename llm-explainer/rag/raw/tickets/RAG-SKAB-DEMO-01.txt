@@ -1,0 +1,3 @@
+Synthetic demo maintenance case. This ticket describes a fictional pump exercise.
+
+Intermittent flow readings appeared during otherwise steady operation. The team reviewed instrument diagnostics and documented a flow signal dropout. They collected an independent flow trace during a scheduled inspection and verified that readings stabilized. The finding applies to this ticket only.
