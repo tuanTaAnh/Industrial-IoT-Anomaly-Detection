@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { ExplanationDetails } from './ExplanationDetails.jsx';
 import { IncidentEvidence } from './IncidentEvidence.jsx';
 import { DetectorSummary, SensorReadingItems } from './SensorReadings.jsx';
@@ -31,6 +31,7 @@ function TicketDetails({ alert, result }) {
         <p>{alert.fault_label || 'Unclassified'} · {formatTime(alert.timestamp)}
           {alert.recording_id && ` · ${alert.recording_id}`}</p>
         <DetectorSummary detector={alert.detector} />
+        <ModelProvenance provenance={alert.detector?.provenance} />
       </header>
       <section className="log-panel ticket-panel" aria-label="Ticket details">
         <div className="ticket-panel-heading">
@@ -54,9 +55,62 @@ function TicketDetails({ alert, result }) {
   );
 }
 
+function ModelProvenance({ provenance }) {
+  if (!provenance) return null;
+  const fields = [
+    ['Registered model', provenance.registered_model_name],
+    ['Registry version', provenance.registry_version],
+    ['MLflow run ID', provenance.mlflow_run_id],
+    ['Evaluation Git commit', provenance.evaluation_git_commit],
+    ['SKAB revision', provenance.skab_revision],
+  ];
+  return (
+    <details className="model-provenance">
+      <summary>Detector provenance · Registry version {provenance.registry_version}</summary>
+      <dl>
+        {fields.map(([label, value]) => (
+          <div key={label}><dt>{label}</dt><dd className="reference">{value}</dd></div>
+        ))}
+      </dl>
+      {provenance.evaluation_worktree_dirty && <p>The evaluation included uncommitted changes.</p>}
+    </details>
+  );
+}
+
+function SavedTicket({ incidentPath, explanations }) {
+  const [ticket, setTicket] = useState(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`/api/incidents/${incidentPath}`, { signal: controller.signal })
+      .then((response) => {
+        if (!response.ok) throw new Error(response.status === 404
+          ? 'This ticket was not found.' : 'This ticket is temporarily unavailable.');
+        return response.json();
+      })
+      .then(setTicket)
+      .catch((failure) => {
+        if (!controller.signal.aborted) setError(failure.message);
+      });
+    return () => controller.abort();
+  }, [incidentPath]);
+
+  if (ticket) {
+    return <TicketDetails alert={ticket.alert} result={explanations.get(ticket.alert.event_id) ?? ticket.result} />;
+  }
+  return (
+    <header className="page-heading">
+      <a className="ticket-back" href="#tickets">‹ All tickets</a>
+      <h1>Ticket</h1>
+      <p role="status">{error || 'Loading ticket…'}</p>
+    </header>
+  );
+}
+
 /** Show recent tickets or the ticket selected in the URL. */
-export function TicketPage({ tickets, explanations, selected, detailRequested }) {
+export function TicketPage({ tickets, explanations, selected, incidentPath }) {
   if (selected) return <TicketDetails alert={selected.alert} result={explanations.get(selected.alert.event_id)} />;
+  if (incidentPath) return <SavedTicket key={incidentPath} incidentPath={incidentPath} explanations={explanations} />;
 
   return (
     <>
@@ -65,7 +119,6 @@ export function TicketPage({ tickets, explanations, selected, detailRequested })
         <p>Alerts recorded in this monitoring session.</p>
       </header>
       <section className="log-panel ticket-panel" aria-label="Ticket list">
-        {detailRequested && <p className="ticket-empty">This ticket is unavailable in the current session.</p>}
         {tickets.length === 0 ? <p className="ticket-empty">No alerts yet.</p> : (
           <ul className="ticket-list">
             {tickets.map(({ alert, unread }) => (

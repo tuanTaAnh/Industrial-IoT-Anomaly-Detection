@@ -2,6 +2,7 @@
 
 import csv
 import json
+from shutil import copyfile
 from pathlib import Path
 
 import joblib
@@ -63,15 +64,21 @@ def evaluate(scored, threshold, consecutive):
     for name, run in scored.items():
         streak = AlertStreak(threshold, consecutive)
         alerts = [observed for end, observed, score in run["scores"] if streak.update(end, score)]
-        delays = []
+        episode_results = []
         for start, end in run["intervals"]:
             matching = [alert for alert in alerts if start <= alert < end]
-            delays.extend([matching[0] - start] if matching else [])
+            episode_results.append({
+                "start_seconds": start, "end_seconds": end,
+                "delay_seconds": matching[0] - start if matching else None,
+            })
+        delays = [episode["delay_seconds"] for episode in episode_results
+                  if episode["delay_seconds"] is not None]
         matched_count = sum(any(start <= alert < end for start, end in run["intervals"]) for alert in alerts)
         results.append({
             "experiment": name, "episodes": len(run["intervals"]), "detected": len(delays),
             "false_alerts": len(alerts) - matched_count, "duplicate_alerts": matched_count - len(delays),
             "detection_delays_seconds": delays, "replay_seconds": run["duration"],
+            "episode_results": episode_results, "alert_times_seconds": alerts,
         })
     return results
 
@@ -103,9 +110,15 @@ def export(root: Path, model, threshold, consecutive, test, results):
     model_dir.mkdir(exist_ok=True)
     bundle = {"model": model, "threshold": threshold, "consecutive": consecutive,
               "version": "skab-iforest-v1", "sklearn_version": sklearn.__version__}
-    joblib.dump(bundle, model_dir / "skab.joblib", compress=3)
     folder = root / "notebooks" / "artifacts"
     folder.mkdir(exist_ok=True)
+    baseline = folder / "skab_baseline.joblib"
+    if not baseline.exists():
+        with baseline.open("xb") as target:
+            joblib.dump(bundle, target, compress=3)
+    active = model_dir / "skab.joblib"
+    if not active.exists():
+        copyfile(baseline, active)
     fixture = root / "machine-simulator" / "data" / "skab_replay.json"
     with fixture.open("w") as replay, (folder / "skab_ground_truth.csv").open("w") as truth:
         writer = csv.writer(truth)

@@ -224,8 +224,9 @@ calibrates on six complete valve experiments, and evaluates on fourteen
 held-out experiments. Each replay uses 90 seconds of unlabeled reference data.
 Windows and delay are measured on the source timeline, independently of replay speed.
 
-The notebook exports the runtime model to `iot-processor/model/skab.joblib`
-and the 15,827-row replay fixture to `machine-simulator/data/skab_replay.json`.
+The notebook saves the offline baseline to `notebooks/artifacts/skab_baseline.joblib`,
+initializes `iot-processor/model/skab.joblib` if it is missing, and exports
+the 15,827-row replay fixture to `machine-simulator/data/skab_replay.json`.
 Docker builds use these local generated artifacts. The original experiment names,
 benchmark labels, and evaluation results stay under `notebooks/artifacts/`.
 
@@ -237,3 +238,73 @@ References: [Docker Compose up](https://docs.docker.com/reference/cli/docker/com
 [Vite](https://vite.dev/guide/).
 See also [Qwen 3.5 4B in Ollama](https://ollama.com/library/qwen3.5:4b) and
 [Ollama structured outputs](https://docs.ollama.com/capabilities/structured-outputs).
+
+## Compare and deploy SKAB detectors with MLflow
+
+For an existing checkout, preserve the original three-window bundle before its
+first deployment:
+
+```bash
+mkdir -p notebooks/artifacts
+test -e notebooks/artifacts/skab_baseline.joblib ||
+  cp -n iot-processor/model/skab.joblib notebooks/artifacts/skab_baseline.joblib
+```
+
+Start the local [MLflow UI](http://127.0.0.1:5050) and run the comparison from
+the notebook Python environment:
+
+```bash
+docker compose -f deployment/compose.yaml up -d mlflow
+python notebooks/compare_skab.py
+```
+
+On a fresh checkout, the training notebook generates the baseline. The
+[comparison notebook](notebooks/compare_skab.ipynb) calls the same function as
+the CLI. Both configurations use the original forest and threshold.
+In the `skab-anomaly-detection` experiment, filter by the printed comparison ID.
+Open each run's `val_recordings.json` for per-recording metrics and
+`validation_decision.json` for the selection. Only the winner receives
+`test_recordings.json` and `test_*` metrics. JSON `null` means delay is N/A.
+The MLflow Docker volume holds the SQLite database and the logged artifacts.
+
+Pause telemetry in the Monitor before changing versions. Deploy the winner by
+alias or deploy a specific Registry version with the same command:
+
+```bash
+python notebooks/deploy_skab.py --alias champion
+python notebooks/deploy_skab.py --version VERSION
+docker compose -f deployment/compose.yaml logs --tail 20 iot-processor
+```
+
+Use a previous version number for rollback. The deploy command verifies the
+startup log against the downloaded version and only recreates the IoT Processor.
+The simulator's Stop/Resume control retains its current position. To test a
+different detector from the start of the same recording, recreate the simulator
+paused and resume only when the processor is ready:
+
+```bash
+SKAB_RECORDING_ID=SKAB-R11 SAMPLE_INTERVAL_SECONDS=0.02 STREAMING_START_PAUSED=true \
+  docker compose -f deployment/compose.yaml up -d --force-recreate --no-deps machine-simulator
+curl --retry 10 --retry-connrefused --retry-delay 1 -fsS -X PUT http://127.0.0.1:8080/api/streaming \
+  -H 'Content-Type: application/json' -d '{"running":true}'
+```
+
+Open the new alert in **Ticket** and expand **Detector provenance**. The
+Registry version and run ID belong to that alert. The saved ticket can be
+opened directly after a refresh, and its provenance remains stable when another
+version is active. The run's `source.json` contains the Git and SKAB revisions
+and checksums for the evaluated source. The processor uses its local bundle and
+can keep scoring with MLflow stopped.
+
+### Change log
+
+- 2026-12-02 — Added MLflow tracking, two registered SKAB detector versions,
+  local deployment and rollback, and persistent ticket provenance. Validation
+  selected three windows (Registry v1). Both rules detected 6/6 episodes.
+  Compared with the two-window candidate, the selected rule reduced false
+  alerts from 6 to 0 and duplicate alerts from 3 to 1. Its median delay was
+  120 seconds versus 90 seconds. Held-out results matched the historical
+  benchmark of 11/14 episodes detected, 3 false alerts, 6 duplicates and a
+  median delay of 120 seconds. MLflow run IDs are
+  `6b7e846d6b6c45ebb8d3342bd301db44` (v1) and
+  `53b9b715762c43f8941fb309b22283f2` (v2).

@@ -19,9 +19,10 @@ from readings import load_readings, stamp_reading
 class Replay:
     """Pause the Kafka publisher without losing its position in the file."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, start_paused: bool) -> None:
         self._running = asyncio.Event()
-        self._running.set()
+        if not start_paused:
+            self._running.set()
         self._publish_lock = asyncio.Lock()
 
     @property
@@ -68,6 +69,11 @@ async def lifespan(app: FastAPI):
     """Load the replay and own the publisher for the lifetime of the control API."""
     data_path = Path(__file__).resolve().parents[1] / "data" / "skab_replay.json"
     readings = load_readings(data_path)
+    recording_id = os.getenv("SKAB_RECORDING_ID")
+    if recording_id:
+        readings = [reading for reading in readings if reading["recording_id"] == recording_id]
+        if not readings or readings[0]["elapsed_seconds"] != 0:
+            raise ValueError(f"No complete SKAB recording found for {recording_id}.")
     interval = float(os.getenv("SAMPLE_INTERVAL_SECONDS", "1"))
     if not math.isfinite(interval) or interval <= 0:
         raise ValueError("SAMPLE_INTERVAL_SECONDS must be a positive finite number.")
@@ -75,7 +81,7 @@ async def lifespan(app: FastAPI):
     kafka = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092")
     async with AIOKafkaProducer(bootstrap_servers=kafka) as producer:
         print(f"Replaying {len(readings)} SKAB samples at {1 / interval:g}x source speed.", flush=True)
-        app.state.replay = Replay()
+        app.state.replay = Replay(start_paused=os.getenv("STREAMING_START_PAUSED", "false").lower() == "true")
         app.state.publisher = asyncio.create_task(app.state.replay.publish(producer, readings, interval))
         try:
             yield

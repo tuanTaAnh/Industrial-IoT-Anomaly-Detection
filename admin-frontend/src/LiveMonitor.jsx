@@ -65,7 +65,7 @@ export function LiveMonitor() {
       <main id={showStatistics ? 'statistics' : showTickets ? 'tickets' : 'monitor'} className="workspace">
         {showStatistics ? <StatisticsPage /> : showTickets ? (
           <TicketPage tickets={tickets} explanations={explanations} selected={selected}
-            detailRequested={detailRequested} />
+            incidentPath={detailRequested ? hash.slice("#tickets/".length) : null} />
         ) : (
           <>
             <header className="page-heading monitor-heading">

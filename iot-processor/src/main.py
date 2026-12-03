@@ -27,7 +27,14 @@ async def main() -> None:
         auto_offset_reset="latest",
     )
     async with AIOKafkaProducer(bootstrap_servers=kafka) as producer, consumer:
+        while not consumer.assignment():
+            await asyncio.sleep(0.1)
+        for partition in consumer.assignment():
+            await consumer.position(partition)
         print(f"Listening to SKAB telemetry with {bundle['version']}.")
+        provenance = bundle.get("provenance")
+        if provenance:
+            print("SKAB model loaded " + json.dumps(provenance, sort_keys=True))
         async for message in consumer:
             reading = json.loads(message.value)
             if "replay_id" not in reading:
