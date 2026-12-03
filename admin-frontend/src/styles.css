@@ -271,3 +271,26 @@ th { color: #4b5e77; background: #f5f8fc; position: sticky; top: 0; }
   .metric { min-height: 0; }
   .ticket-readings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.model-provenance {
+  margin-top: 12px;
+  color: #485b76;
+}
+.model-provenance summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.model-provenance dl {
+  margin: 8px 0 0;
+  display: grid;
+  gap: 6px;
+}
+.model-provenance dl div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+.model-provenance dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

@@ -43,11 +43,13 @@ def build_alert(reading, bundle, end, observed, score, median, reference):
         "timestamp": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
         "machine_id": reading["machine_id"],
         "recording_id": reading["recording_id"],
+        "replay_id": reading["replay_id"],
         "sensors": reading["sensors"],
         "fault_type": "anomaly",
         "fault_label": "Anomaly detected",
         "detector": {
             "model": bundle["version"], "score": score, "threshold": bundle["threshold"],
+            **({"provenance": bundle["provenance"]} if bundle.get("provenance") else {}),
             "consecutive_windows": bundle["consecutive"],
             "window_start_seconds": end - WINDOW_SECONDS, "window_end_seconds": end,
             "observed_seconds": observed,

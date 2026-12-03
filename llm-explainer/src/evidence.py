@@ -3,6 +3,9 @@
 def build_evidence(alert: dict) -> dict:
     """Extract the triggering sensor sample and detector details from Kafka."""
     reading = {"evidence_id": "SENSOR", "timestamp": alert["sensor_timestamp"]}
+    for key in ("sensor_event_id", "replay_id"):
+        if key in alert:
+            reading[key] = alert[key]
     detector = alert.get("detector")
     if detector is not None:
         reading.update({
