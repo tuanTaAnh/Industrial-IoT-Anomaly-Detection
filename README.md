@@ -308,3 +308,57 @@ can keep scoring with MLflow stopped.
   median delay of 120 seconds. MLflow run IDs are
   `6b7e846d6b6c45ebb8d3342bd301db44` (v1) and
   `53b9b715762c43f8941fb309b22283f2` (v2).
+
+## Offline LLM explanation benchmark
+
+Run the benchmark from the repository root with Python on the host. The
+[workbook](evaluation/llm/llm_explanation_benchmark_v1.xlsx) provides the frozen
+prompt, case inputs, reference answers, and review rubric. The runner sends
+each case to the local Ollama server in a separate chat. Validation works
+offline. Generation requires a running Ollama server and `qwen3.5:4b`.
+
+```bash
+python3.13 -m venv .venv-llm-benchmark
+source .venv-llm-benchmark/bin/activate
+python -m pip install openpyxl==3.1.5
+python evaluation/llm/benchmark.py validate
+python evaluation/llm/benchmark.py run --split test
+```
+
+The test split contains 14 SKAB replay cases and 6 synthetic fixtures.
+Use `run --split dev` for the two development cases. The benchmark measures
+explanation generation with preselected evidence. It does not need Docker,
+Kafka, PostgreSQL, or a live retrieval service.
+
+To evaluate a revised production prompt against the same cases and inference
+options, start a separate run:
+
+```bash
+python evaluation/llm/benchmark.py run --split test --prompt-source production
+```
+
+Each run prints its directory under `evaluation/llm/runs/`. It contains:
+
+- `manifest.json` with the selected cases, model tag and digest, inference
+  options, prompt source, and workbook and prompt hashes.
+- `system_prompt.txt` with the prompt sent to Ollama. Retries reuse this snapshot.
+- `results.jsonl` with one record per attempt, including the raw assistant
+  response, parsed JSON, schema result, latency, and error status.
+- `review.csv` with the response and matching Gold row. Use the workbook to
+  check the source evidence, then enter 0 or 1 for `observation`, `cause`,
+  `checks`, and `limits`. The rubric accepts equivalent wording and
+  reasonable rounding. An allowed source ID must also support the claim
+  or check it is cited for.
+
+Pass the printed run directory to summarize or retry. For example, replace
+`RUN_DIR` below with its path and `B03` with a failed or missing case ID:
+
+```bash
+python evaluation/llm/benchmark.py summarize RUN_DIR
+python evaluation/llm/benchmark.py retry RUN_DIR --case B03 --timeout 180
+```
+
+A retry appends to the attempt log and exports a new review CSV. Existing
+review files keep their scores. Technical summaries use the latest attempt
+and report median end-to-end request latency for completed Ollama calls.
+Keep the workbook and model configuration fixed for the test split.
