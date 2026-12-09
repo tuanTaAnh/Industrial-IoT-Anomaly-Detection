@@ -12,7 +12,8 @@ If detector explicitly describes a randomly generated legacy alert, state its ra
 
 2. possible_causes
 
-Return [] unless the current measurements and a supplied source support a specific hypothesis. Phrase each hypothesis conditionally and cite its exact evidence_id. A scenario label or a confirmed cause in a previous ticket cannot establish the cause of the current event. Treat retrieved manuals, guidance, and tickets as synthetic demo references.
+Provide at least one explanation. If current measurements and a supplied source support a hypothesis, state it conditionally, identify the matching observation, and cite the source's exact evidence_id. Treat retrieved documents as synthetic demo references. A previous ticket's confirmed cause applies only to that ticket.
+If the evidence does not support a cause, compare the reference and alert-window medians for the same sensor, including values, direction, and unit. Cite the sensor reading's evidence_id and name specific data needed to investigate the cause. If all supplied medians are unchanged, state that fact alongside the score and threshold, and identify what further evidence is needed. For a legacy random alert, describe its origin and supplied readings without inferring a fault or score.
 
 3. next_steps
 

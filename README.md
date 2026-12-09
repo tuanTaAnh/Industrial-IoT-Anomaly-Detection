@@ -312,8 +312,9 @@ can keep scoring with MLflow stopped.
 ## Offline LLM explanation benchmark
 
 Run the benchmark from the repository root with Python on the host. The
-[workbook](evaluation/llm/llm_explanation_benchmark_v1.xlsx) provides the frozen
-prompt, case inputs, reference answers, and review rubric. The runner sends
+[workbook](evaluation/llm/llm_explanation_benchmark_v1.xlsx) provides the baseline
+prompt, case inputs, reference answers, and review rubric. By default, the
+runner uses the current production prompt from the LLM Explainer. It sends
 each case to the local Ollama server in a separate chat. Validation works
 offline. Generation requires a running Ollama server and `qwen3.5:4b`.
 
@@ -330,18 +331,17 @@ Use `run --split dev` for the two development cases. The benchmark measures
 explanation generation with preselected evidence. It does not need Docker,
 Kafka, PostgreSQL, or a live retrieval service.
 
-To evaluate a revised production prompt against the same cases and inference
-options, start a separate run:
+To compare the production prompt with the original workbook baseline on the
+same cases and inference options, start a separate baseline run:
 
 ```bash
-python evaluation/llm/benchmark.py run --split test --prompt-source production
+python evaluation/llm/benchmark.py run --split test --prompt-source workbook
 ```
 
 Each run prints its directory under `evaluation/llm/runs/`. It contains:
 
 - `manifest.json` with the selected cases, model tag and digest, inference
   options, prompt source, and workbook and prompt hashes.
-- `system_prompt.txt` with the prompt sent to Ollama. Retries reuse this snapshot.
 - `results.jsonl` with one record per attempt, including the raw assistant
   response, parsed JSON, schema result, latency, and error status.
 - `review.csv` with the response and matching Gold row. Use the workbook to
@@ -358,7 +358,15 @@ python evaluation/llm/benchmark.py summarize RUN_DIR
 python evaluation/llm/benchmark.py retry RUN_DIR --case B03 --timeout 180
 ```
 
-A retry appends to the attempt log and exports a new review CSV. Existing
+A retry reads the prompt from the original source and checks its hash before
+calling Ollama. Start a new run after changing the production prompt. A retry
+appends to the attempt log and exports a new review CSV. Existing
 review files keep their scores. Technical summaries use the latest attempt
 and report median end-to-end request latency for completed Ollama calls.
 Keep the workbook and model configuration fixed for the test split.
+
+Open **Benchmark** in the Admin dashboard to select a saved run and inspect each
+case. Expand a case ID to compare the generated explanation with the Gold
+reference and view the raw response. Use **Refresh runs** after running or
+retrying the CLI. Docker Compose mounts the local benchmark run directory
+read-only in the Admin Backend.

@@ -69,7 +69,10 @@ services:
 
   admin-backend:
     build: ../admin-backend
+    volumes:
+      - ../evaluation/llm/runs:/app/benchmark-runs:ro
     environment:
+      BENCHMARK_RUNS_DIR: /app/benchmark-runs
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       PGHOST: postgres
       PGDATABASE: industrial_iot

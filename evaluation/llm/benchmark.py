@@ -250,8 +250,8 @@ def main():
     run = commands.add_parser("run")
     run.add_argument("--split", required=True, choices=["dev", "test"])
     run.add_argument("--family", choices=["replay", "fixture"])
-    run.add_argument("--prompt-source", choices=["workbook", "production"], default="workbook",
-                     help="Use the workbook baseline or snapshot the production prompt for this run.")
+    run.add_argument("--prompt-source", choices=["workbook", "production"], default="production",
+                     help="Use the system's production prompt (default) or the workbook baseline.")
     run.add_argument("--timeout", type=float, default=120)
     retry = commands.add_parser("retry")
     retry.add_argument("run_dir", type=Path)
@@ -293,11 +293,10 @@ def main():
         root = HERE / "runs"
         root.mkdir(exist_ok=True)
         run_dir = Path(mkdtemp(prefix=utc_now().strftime("%Y%m%dT%H%M%SZ-"), dir=root))
-        prompt_bytes = request["system_prompt"].encode("utf-8")
-        (run_dir / "system_prompt.txt").write_bytes(prompt_bytes)
         manifest = {
             "started_at": utc_now().isoformat(), "workbook_version": config["version"],
-            "prompt_source": args.prompt_source, "system_prompt_sha256": digest(prompt_bytes),
+            "prompt_source": args.prompt_source,
+            "system_prompt_sha256": digest(request["system_prompt"].encode("utf-8")),
             "case_ids": identifiers, "ollama_url": OLLAMA, "model_digest": model_digest, **hashes,
             **{key: value for key, value in request.items() if key != "system_prompt"},
         }
@@ -312,10 +311,11 @@ def main():
         if args.command == "summarize":
             summarize(run_dir, cases, identifiers)
             return
-        if "prompt_source" in manifest:
-            request["system_prompt"] = (run_dir / "system_prompt.txt").read_bytes().decode("utf-8")
+        # Runs created before the prompt selector used the workbook baseline.
+        if manifest.get("prompt_source") == "production":
+            request["system_prompt"] = SYSTEM_PROMPT
         if digest(request["system_prompt"].encode("utf-8")) != manifest["system_prompt_sha256"]:
-            parser.error("The saved system prompt does not match the run manifest.")
+            parser.error("The prompt from the original source has changed. Start a new run.")
         selected = list(dict.fromkeys(args.case))
         previous = current_results(run_dir)
         if any(key not in identifiers or previous.get(key, {}).get("schema_pass") for key in selected):
