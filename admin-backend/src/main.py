@@ -8,6 +8,7 @@ from typing import Literal
 from aiokafka import AIOKafkaConsumer
 from fastapi import FastAPI, WebSocket
 
+from benchmark_results import router as benchmark_router
 from event_statistics import EventStatistics
 from incident_evidence import router as incident_evidence_router
 from kafka_events import EVENT_TYPES, forward_events
@@ -45,6 +46,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+app.include_router(benchmark_router)
 app.include_router(incident_evidence_router)
 app.include_router(streaming_control_router)
 

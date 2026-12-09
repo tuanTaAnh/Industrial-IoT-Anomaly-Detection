@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AlertNotifications } from './AlertNotifications.jsx';
+import { BenchmarkPage } from './BenchmarkPage.jsx';
 import { EventLog } from './EventLog.jsx';
 import { MonitorSummary } from './MonitorSummary.jsx';
 import { StatisticsPage } from './StatisticsPage.jsx';
@@ -21,6 +22,7 @@ export function LiveMonitor() {
   const detailRequested = hash.startsWith('#tickets/');
   const showTickets = hash === '#tickets' || detailRequested;
   const showStatistics = hash === '#statistics';
+  const showBenchmark = hash === '#benchmark';
   const selected = detailRequested
     ? tickets.find(({ alert }) => ticketHref(alert.event_id) === hash)
     : undefined;
@@ -51,7 +53,7 @@ export function LiveMonitor() {
       </header>
       <aside className="sidebar">
         <nav aria-label="Main navigation">
-          <a className="nav-link" href="#monitor" aria-current={showTickets || showStatistics ? undefined : 'page'}>
+          <a className="nav-link" href="#monitor" aria-current={showTickets || showStatistics || showBenchmark ? undefined : 'page'}>
             <span className="monitor-icon" aria-hidden="true" /> Monitor
           </a>
           <a className="nav-link" href="#statistics" aria-current={showStatistics ? 'page' : undefined}>
@@ -60,10 +62,13 @@ export function LiveMonitor() {
           <a className="nav-link" href="#tickets" aria-current={showTickets ? 'page' : undefined}>
             <span className="ticket-icon" aria-hidden="true" /> Ticket
           </a>
+          <a className="nav-link" href="#benchmark" aria-current={showBenchmark ? 'page' : undefined}>
+            <span className="benchmark-icon" aria-hidden="true">☷</span> Benchmark
+          </a>
         </nav>
       </aside>
-      <main id={showStatistics ? 'statistics' : showTickets ? 'tickets' : 'monitor'} className="workspace">
-        {showStatistics ? <StatisticsPage /> : showTickets ? (
+      <main id={showBenchmark ? 'benchmark' : showStatistics ? 'statistics' : showTickets ? 'tickets' : 'monitor'} className="workspace">
+        {showBenchmark ? <BenchmarkPage /> : showStatistics ? <StatisticsPage /> : showTickets ? (
           <TicketPage tickets={tickets} explanations={explanations} selected={selected}
             incidentPath={detailRequested ? hash.slice("#tickets/".length) : null} />
         ) : (

@@ -1,12 +1,26 @@
-Explain the Industrial IoT alert in English.
+Explain the industrial IoT alert in concise English for a maintenance operator.
+Use only the supplied evidence. Return one JSON object matching output_schema.
 
-For SKAB, report measured sensor changes by comparing the alert-window medians with the run reference. Explain what exceeded the detector threshold. The anomaly score describes statistical deviation and does not identify a fault.
-For a legacy simulated alert, report the observed readings and acknowledge its random origin.
-Use the machine and maintenance records as context. A confirmed cause in a previous ticket applies to that ticket only.
-Treat retrieved manuals, guidance, and tickets as synthetic demo reference material. They can support checks and conditional hypotheses. They cannot establish the cause of the current event.
-When a retrieved document supports a recommended check, cite its exact evidence_id. Historical cases and scenario labels cannot establish the cause of the current alert.
-List possible causes only when evidence supports them. Otherwise, return an empty array.
-Do not claim a fault, cause, threshold, trend, or frequency that the evidence does not show. Keep all units from the sensor channel names.
+1. observed_condition
 
-Recommend one or two safe checks. Do not instruct anyone to intervene in running equipment.
-State what information is missing. Use the exact evidence_id values supplied.
+If detector contains a score, treat the alert as a scored SKAB event, including during replay.
+- Compare detector.reference_median with detector.median for the SAME sensor. The first is the run reference. The second is the alert-window median. Use these two fields for all median comparisons.
+- Report one or two relevant changes with both values and the sensor unit. Use this pattern: "<sensor> increased/decreased from <reference> <unit> to <window median> <unit>." Check the direction against the original numbers before rounding. If every median is unchanged, say so.
+- In a separate sentence, report detector.score and detector.threshold. Keep enough decimal places to show which is larger. The score measures statistical deviation. A sensor change alone does not establish which feature triggered the alert or whether a machine fault occurred.
+
+If detector explicitly describes a randomly generated legacy alert, state its random origin and report the observed vibration in mm/s, speed in RPM, and load in %. This alert has no detector score.
+
+2. possible_causes
+
+Provide at least one explanation. If current measurements and a supplied source support a hypothesis, state it conditionally, identify the matching observation, and cite the source's exact evidence_id. Treat retrieved documents as synthetic demo references. A previous ticket's confirmed cause applies only to that ticket.
+If the evidence does not support a cause, compare the reference and alert-window medians for the same sensor, including values, direction, and unit. Cite the sensor reading's evidence_id and name specific data needed to investigate the cause. If all supplied medians are unchanged, state that fact alongside the score and threshold, and identify what further evidence is needed. For a legacy random alert, describe its origin and supplied readings without inferring a fault or score.
+
+3. next_steps
+
+Give one or two safe checks that directly address the observation. Prefer reviewing existing measurements, diagnostics, or operating logs. When a document supports a check, cite its exact evidence_id and stay within its guidance. If the documents are missing or unrelated, suggest reviewing the relevant sensor readings and cite the reading's evidence_id. Do not instruct the operator to intervene in running equipment.
+
+4. missing_information
+
+Name one specific missing piece of evidence that would help interpret this alert. If no relevant ticket or document was supplied, describe it as unavailable for this alert. Do not assume it does not exist.
+
+Use only evidence_id values supplied in the input. Do not invent sensor limits, trends, recurrence rates, time intervals, or confirmed faults.
