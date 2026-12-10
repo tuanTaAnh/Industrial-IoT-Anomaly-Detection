@@ -1,5 +1,0 @@
-Cooling Line Demo Guidance | Speed Deviation Alert Handover
-
-Review the speed command and feedback during the flagged interval. Note mode changes, ramps, or operator adjustments recorded at the same time. When command history is unavailable, request the drive event export and report that the speed deviation cannot be assessed against its active setpoint.
-
-When the records show a mismatch after the commanded speed has stabilized, forward the synchronized traces to the controls team. Include the machine ID, time range, reported units, and any feedback quality flags.

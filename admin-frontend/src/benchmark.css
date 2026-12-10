@@ -5,6 +5,26 @@
 .benchmark-results td { white-space: normal; }
 .benchmark-results th { position: static; }
 .benchmark-results .benchmark-family, .benchmark-results .ticket-state { white-space: nowrap; }
+.benchmark-overview { padding: 18px; margin-bottom: 16px; }
+.benchmark-overview h2, .benchmark-overview h3 { margin: 0 0 10px; }
+.benchmark-overview h3 { margin-top: 16px; }
+.benchmark-overview p { margin: 8px 0 0; color: var(--muted); }
+.benchmark-run-info, .benchmark-metrics, .benchmark-case-details .benchmark-scores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin: 0;
+}
+.benchmark-run-info dt, .benchmark-metrics dt { font-weight: 600; }
+.benchmark-run-info dd, .benchmark-metrics dd { margin: 3px 0 0; }
+.benchmark-metrics dd { font-size: 1.15rem; font-weight: 700; }
+.benchmark-comment span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.benchmark-document { margin-top: 4px; }
 .benchmark-case-toggle {
   border: 0;
   border-radius: 5px;
@@ -15,8 +35,8 @@
   font-weight: 700;
   cursor: pointer;
 }
-.benchmark-case-toggle::before { content: '▸'; margin-right: 5px; }
-.benchmark-case-toggle[aria-expanded="true"]::before { content: '▾'; }
+.benchmark-case-arrow::before { content: '▸'; margin-right: 5px; }
+.benchmark-case-toggle[aria-expanded="true"] .benchmark-case-arrow::before { content: '▾'; }
 .benchmark-case-details {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

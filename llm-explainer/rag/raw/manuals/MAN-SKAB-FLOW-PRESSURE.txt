@@ -1,3 +1,0 @@
-Synthetic demo reference for the water circulation pump.
-
-Compare circulation flow in L/min and outlet pressure in bar over the same window and against a stable run reference. A change in one channel can reflect instrumentation or a change in operating conditions. Read existing operation logs, flow sensor diagnostics, and any recorded inlet pressure before attributing the change to a restriction, leak, or a specific component. A single outlet pressure measurement cannot localize a restriction.

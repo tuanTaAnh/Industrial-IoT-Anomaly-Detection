@@ -1,3 +1,0 @@
-Synthetic demo reference for pump vibration monitoring.
-
-Both accelerometer channels record RMS acceleration in g. Compare each channel independently with its own stable baseline and check whether both changes persist. Review concurrent flow, pressure, and current trends. RMS acceleration alone cannot identify rotor imbalance, bearing damage, or cavitation. Ask maintenance for repeat measurements and frequency data when available.

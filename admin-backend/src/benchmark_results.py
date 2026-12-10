@@ -21,6 +21,7 @@ REFERENCE_FIELDS = {
     "gold_missing_information • example": "Missing information",
     "gold_critical error to reject": "Critical error to reject",
 }
+REVIEW_CRITERIA = ("observation", "cause", "checks", "limits")
 
 
 def run_manifest(folder: Path) -> tuple[dict, list[str]]:
@@ -28,6 +29,8 @@ def run_manifest(folder: Path) -> tuple[dict, list[str]]:
     case_ids = manifest["case_ids"]
     if not isinstance(case_ids, list) or not all(isinstance(case_id, str) for case_id in case_ids):
         raise ValueError("Invalid benchmark case IDs.")
+    if manifest.get("run_id", folder.name) != folder.name:
+        raise ValueError("Manifest belongs to a different benchmark run.")
     return {
         "id": folder.name,
         "started_at": manifest["started_at"],
@@ -35,6 +38,9 @@ def run_manifest(folder: Path) -> tuple[dict, list[str]]:
         "prompt_source": manifest.get("prompt_source", "workbook"),
         "prompt_sha256": manifest.get("system_prompt_sha256"),
         "case_count": len(case_ids),
+        "mode": manifest.get("mode", "llm"),
+        "split": manifest.get("split"),
+        "workbook_version": manifest.get("workbook_version"),
     }, case_ids
 
 
@@ -47,6 +53,8 @@ def benchmark_runs() -> dict:
             if folder.is_symlink() or not folder.is_dir() or not RUN_ID.fullmatch(folder.name):
                 continue
             try:
+                if not (folder / "results.jsonl").stat().st_size:
+                    continue
                 run, _ = run_manifest(folder)
             except (OSError, KeyError, TypeError, ValueError):
                 continue
@@ -70,6 +78,58 @@ def read_attempts(path: Path) -> dict:
     return latest
 
 
+def rag_case(attempt: dict, row: dict) -> dict:
+    verdict = row.get("verdict")
+    return {
+        "retrieval": {
+            "query": attempt.get("retrieval_query"),
+            "status": attempt.get("retrieval_status"),
+            "error": attempt.get("retrieval_error"),
+            "metrics": attempt.get("retrieval_metrics"),
+            "gold": attempt.get("gold"),
+            "documents": attempt.get("retrieved_documents", []),
+        },
+        "generation_error": attempt.get("generation_error"),
+        "review": {
+            "verdict": verdict,
+            "scores": {
+                name: int(row[name]) if row.get(name) in ("0", "1") else None
+                for name in REVIEW_CRITERIA
+            },
+            "comment": row.get("comment"),
+            "reviewer": row.get("reviewer"),
+        } if verdict in ("PASS", "FAIL", "ERROR") else None,
+    }
+
+
+def rag_summary(folder: Path, run: dict, cases: list[dict]) -> dict:
+    split = run["split"]
+    group = [case for case in cases if case["split"] == split]
+    saved = {}
+    summary_path = folder / "summary.json"
+    if summary_path.is_file():
+        payload = json.loads(summary_path.read_text(encoding="utf-8"))
+        if payload.get("run_id") != run["id"]:
+            raise ValueError("Summary belongs to a different benchmark run.")
+        saved = payload.get(split, {})
+    verdicts = [
+        case["review"]["verdict"] if case["review"] else "pending"
+        for case in group
+    ]
+    return {
+        "case_count": len(group),
+        "retrieval": {key: saved.get(key) for key in (
+            "hit_at_3", "recall_at_3", "context_precision_at_3",
+            "retrieval_metric_denominator", "retrieval_metric_na", "retrieval_errors",
+        )} if saved else None,
+        "review": {verdict: verdicts.count(verdict) for verdict in ("PASS", "FAIL", "ERROR", "pending")},
+        "reviewers": sorted({
+            case["review"]["reviewer"] for case in group
+            if case["review"] and case["review"]["reviewer"]
+        }),
+    }
+
+
 @router.get("/{run_id}")
 def benchmark_run(run_id: str) -> dict:
     """Join the latest recorded attempt with the case metadata and reference answers."""
@@ -78,12 +138,16 @@ def benchmark_run(run_id: str) -> dict:
         raise HTTPException(404, "Benchmark run not found.")
     try:
         run, case_ids = run_manifest(folder)
+        is_rag = run["mode"] == "rag_and_llm"
         attempts = read_attempts(folder / "results.jsonl")
         review_path = folder / "review.csv"
         review = {}
         if review_path.is_file():
             with review_path.open(encoding="utf-8-sig", newline="") as source:
-                review = {row["case_id"]: row for row in csv.DictReader(source)}
+                review = {
+                    row["case_id"]: row for row in csv.DictReader(source)
+                    if row.get("run_id", run_id) == run_id
+                }
 
         cases = []
         for case_id in case_ids:
@@ -91,8 +155,8 @@ def benchmark_run(run_id: str) -> dict:
             row = review.get(case_id, {})
             cases.append({
                 "case_id": case_id,
-                "focus": row.get("case_focus"),
-                "split": attempt.get("split") or row.get("split"),
+                "focus": attempt.get("case_focus") or row.get("case_focus"),
+                "split": attempt.get("split") or row.get("split") or run["split"],
                 "family": attempt.get("family") or row.get("family"),
                 "status": attempt.get("status", "not_run"),
                 "schema_pass": attempt.get("schema_pass"),
@@ -102,7 +166,10 @@ def benchmark_run(run_id: str) -> dict:
                 "parsed": attempt.get("parsed") if attempt.get("schema_pass") else None,
                 "raw_output": attempt.get("raw_output"),
                 "reference": {label: row[key] for key, label in REFERENCE_FIELDS.items() if row.get(key)},
+                **(rag_case(attempt, row) if is_rag else {}),
             })
+        if is_rag:
+            run["summary"] = rag_summary(folder, run, cases)
     except (OSError, TypeError, ValueError, KeyError) as error:
         raise HTTPException(422, "The benchmark run could not be read.") from error
     return {**run, "cases": cases}
