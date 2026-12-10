@@ -3,8 +3,8 @@
 This project replays experimental pump measurements from the
 [Skoltech Anomaly Benchmark (SKAB)](https://doi.org/10.34740/KAGGLE/DSV/1693952)
 through Kafka. Isolation Forest scores completed windows and opens anomaly
-tickets. Qwen 3.5 4B uses the sensor evidence, detector output, and synthetic
-maintenance and RAG records to generate explanations.
+tickets. Qwen 3.5 4B uses sensor evidence, detector output, synthetic
+maintenance history, and retrieved summaries of published sources to generate explanations.
 
 ## Run the full stack
 
@@ -175,11 +175,11 @@ docker compose -f deployment/compose.yaml exec postgres psql -U iot_demo -d indu
 
 ## RAG corpus
 
-The [raw corpus](llm-explainer/rag/raw/) contains fictional English documents
-in `manuals`, `guidances`, and `tickets`. Each `.txt` file is indexed as one
-complete chunk. The [manifest](llm-explainer/rag/manifest.json) lists each file's
-date, fault type, and applicable machine or model. Dates are included as source
-metadata.
+The [raw corpus](llm-explainer/rag/raw/) contains English summaries of
+published pump and motor guidance and an external case study. Each `.txt`
+file is indexed as one complete chunk. The [manifest](llm-explainer/rag/manifest.json)
+records the source URL, publication details, and routing metadata for each chunk.
+These documents are routed to the SKAB replay asset `PUMP-01`.
 
 For an existing PostgreSQL volume, apply the RAG schema once after starting the
 updated PostgreSQL service. This adds the vector extension and corpus table to
@@ -370,3 +370,39 @@ case. Expand a case ID to compare the generated explanation with the Gold
 reference and view the raw response. Use **Refresh runs** after running or
 retrying the CLI. Docker Compose mounts the local benchmark run directory
 read-only in the Admin Backend.
+
+### RAG and LLM explanation evaluation
+
+[Workbook v3](evaluation/llm/llm_explanation_benchmark_v3.xlsx) uses the same two
+development cases and twenty test cases as the
+[v2 baseline](evaluation/llm/llm_explanation_benchmark_v2.xlsx), with relevance
+judgments for the published-source corpus. The benchmark calls the streaming
+retriever and Ollama client using the saved SKAB evidence. PostgreSQL must have
+the current RAG corpus indexed and Ollama must have both configured models.
+Codex authored the relevance gold, explanation references, and per-case review.
+Review or edit those judgments in the workbook and CSV before citing the scores.
+
+From the repo root, start with the development split. The one-off container
+uses the LLM Explainer's dependencies and network settings. The command keeps
+PostgreSQL transactions read-only and writes only the evaluation run output.
+
+```bash
+mkdir -p evaluation/llm/runs
+run_rag_eval() {
+  docker compose -f deployment/compose.yaml run --rm --no-deps -T \
+    -w /workspace -v "$PWD:/workspace:ro" \
+    -v "$PWD/evaluation/llm/runs:/workspace/evaluation/llm/runs" \
+    -e 'PGOPTIONS=-c default_transaction_read_only=on' \
+    llm-explainer sh -c 'python -m pip install -q openpyxl==3.1.5 &&
+      python -B -u evaluation/llm/benchmark.py rag-run --split "$1"' sh "$1"
+}
+run_rag_eval dev
+run_rag_eval test
+```
+
+Each run records the frozen workbook and prompt hashes and the indexed corpus
+fingerprint in `manifest.json`. Read `results.jsonl` for the retrieved documents
+and actual Qwen input and output. `summary.json` reports retrieval metrics on
+successful queries with nonempty gold. Empty-gold cases and query errors are
+reported separately. After reviewing the test cases in `review.csv`, update the
+summary with `python evaluation/llm/benchmark.py rag-review RUN_DIR`.

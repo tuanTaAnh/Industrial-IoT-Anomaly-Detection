@@ -1,7 +1,0 @@
-PX-200 Demo Manual | Sensor Signal Quality | Revisions B and C
-
-Scope: This fictional manual covers telemetry quality checks for PX-200 circulation pumps. Relevant indicators include missing readings, duplicate timestamps, flatlined values, and isolated spikes.
-
-Interpretation: Compare the flagged channel against its previous sequence and independently recorded channels. Several missing channels at the same time can warrant review of communication logs. A gap in one channel can warrant review of that channel's data path. An isolated observation provides limited evidence.
-
-Review: Collect timestamps, affected channel names, and any available quality flags before handing the case to the instrumentation team.

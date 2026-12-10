@@ -259,7 +259,20 @@ def main():
     retry.add_argument("--timeout", type=float, default=120)
     summary = commands.add_parser("summarize")
     summary.add_argument("run_dir", type=Path)
+    rag_run = commands.add_parser("rag-run", help="Run the RAG and LLM benchmark.")
+    rag_run.add_argument("--split", required=True, choices=["dev", "test"])
+    rag_run.add_argument("--workbook", type=Path)
+    rag_review = commands.add_parser("rag-review", help="Validate manual review and update the summary.")
+    rag_review.add_argument("run_dir", type=Path)
     args = parser.parse_args()
+    if args.command == "rag-run":
+        from rag_evaluation import WORKBOOK as RAG_WORKBOOK, run_evaluation
+        run_evaluation(args.workbook or RAG_WORKBOOK, args.split)
+        return
+    if args.command == "rag-review":
+        from rag_evaluation import review_run
+        review_run(args.run_dir)
+        return
     if hasattr(args, "timeout") and (not math.isfinite(args.timeout) or args.timeout <= 0):
         parser.error("--timeout must be a positive finite number.")
 

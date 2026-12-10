@@ -1,7 +1,0 @@
-Fictional Maintenance Ticket RAG-T-301 | P-07 | 2026-02-10
-
-Reported symptom: During two shifts, overall vibration rose while the logged speed and load stayed broadly steady.
-
-Evidence reviewed: The trend showed that the change persisted beyond one sample. The previous work order recorded a motor replacement. The maintenance team reviewed its inspection records and documented coupling misalignment for this case.
-
-Resolution: After scheduled maintenance, the team compared post-work readings against the same operating condition and observed a return to the earlier range. The ticket was closed after a follow-up trend review. This historical result applies to this case.
