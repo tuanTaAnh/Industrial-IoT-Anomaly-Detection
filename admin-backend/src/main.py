@@ -1,19 +1,19 @@
-"""Run the Kafka consumer and expose the live WebSocket endpoint."""
+"""Configure the Admin API and manage the Kafka consumer lifecycle."""
 
 import asyncio
 import os
 from contextlib import asynccontextmanager
-from typing import Literal
 
 from aiokafka import AIOKafkaConsumer
-from fastapi import FastAPI, WebSocket
+from fastapi import FastAPI
 
-from benchmark_results import router as benchmark_router
-from event_statistics import EventStatistics
-from incident_evidence import router as incident_evidence_router
-from kafka_events import EVENT_TYPES, forward_events
-from live_stream import LiveStream
-from streaming_control import router as streaming_control_router
+from routers.benchmark_results import router as benchmark_router
+from routers.events import router as events_router
+from routers.incident_evidence import router as incident_evidence_router
+from routers.streaming_control import router as streaming_control_router
+from services.event_statistics import EventStatistics
+from services.kafka_events import EVENT_TYPES, forward_events
+from services.live_stream import LiveStream
 
 
 stream = LiveStream()
@@ -46,18 +46,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+app.state.statistics = statistics
+app.state.stream = stream
 app.include_router(benchmark_router)
 app.include_router(incident_evidence_router)
 app.include_router(streaming_control_router)
-
-
-@app.get("/api/statistics")
-async def event_statistics(window: Literal["15m", "24h", "7d"] = "15m") -> dict:
-    """Return counts for the selected dashboard period."""
-    return statistics.snapshot(window)
-
-
-@app.websocket("/ws")
-async def live_events(socket: WebSocket) -> None:
-    """Stream sensor readings and simulated alerts to the Live Monitor."""
-    await stream.connect(socket)
+app.include_router(events_router)

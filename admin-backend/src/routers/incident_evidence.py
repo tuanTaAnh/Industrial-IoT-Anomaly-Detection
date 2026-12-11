@@ -22,6 +22,7 @@ def incident_evidence(incident_id: str) -> dict:
     except psycopg.Error as error:
         logger.warning("Could not read incident evidence: %s", error)
         raise HTTPException(503, "Incident evidence is temporarily unavailable.") from error
+    # A ticket can exist without a saved evidence snapshot.
     if row is None or row[0] is None:
         raise HTTPException(404, "No evidence snapshot was saved for this ticket.")
     return row[0]
@@ -30,6 +31,7 @@ def incident_evidence(incident_id: str) -> dict:
 @router.get("/api/incidents/{incident_id}")
 def incident_ticket(incident_id: str) -> dict:
     """Reopen a persisted ticket using the same shape as its live events."""
+    # Load the alert snapshot and explanation from the same incident row.
     try:
         with psycopg.connect(connect_timeout=5) as conn:
             row = conn.execute(
@@ -45,6 +47,7 @@ def incident_ticket(incident_id: str) -> dict:
         raise HTTPException(503, "This ticket is temporarily unavailable.") from error
     if row is None:
         raise HTTPException(404, "This ticket was not found.")
+    # Match the ticket format used by the live event stream.
     machine, detected, category, snapshot, status, explanation, model = row
     return {
         "alert": {**snapshot, "event_id": incident_id, "machine_id": machine,

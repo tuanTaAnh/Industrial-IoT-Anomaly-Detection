@@ -15,6 +15,7 @@ class LiveStream:
     def publish(self, event: dict) -> None:
         """Queue an event without waiting for slow clients."""
         for queue in self.subscribers:
+            # Drop the oldest event when a client's queue is full.
             if queue.full():
                 queue.get_nowait()
             queue.put_nowait(event)
@@ -22,8 +23,10 @@ class LiveStream:
     async def connect(self, socket: WebSocket) -> None:
         """Send queued events until the client or connection closes."""
         await socket.accept()
+        # Give each browser its own queue so slow clients are isolated.
         queue = asyncio.Queue(maxsize=100)
         self.subscribers.add(queue)
+        # Send events and listen for disconnects at the same time.
         tasks = [
             asyncio.create_task(self._send(socket, queue)),
             asyncio.create_task(self._wait_for_disconnect(socket)),
@@ -35,6 +38,7 @@ class LiveStream:
         except WebSocketDisconnect:
             pass
         finally:
+            # Stop queueing events for this browser and clean up its tasks.
             self.subscribers.discard(queue)
             for task in tasks:
                 task.cancel()

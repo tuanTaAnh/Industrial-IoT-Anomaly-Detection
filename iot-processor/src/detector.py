@@ -10,26 +10,43 @@ class Detector:
     """Apply the trained forest and reset state at each recording boundary."""
 
     def __init__(self, bundle: dict):
+        """
+        bundle: Trained model, score threshold, and required number of consecutive windows.
+        session: Current replay ID.
+        window_features: Collects sensor readings and computes features for each window.
+        alert_streak: Counts consecutive windows that exceed the score threshold.
+        previous_reading: Last sensor reading, saved for the next call to add().
+        """
         self.bundle = bundle
         self.session = None
+        self.window_features = WindowFeatures()
+        self.alert_streak = AlertStreak(bundle["threshold"], bundle["consecutive"])
+        self.previous_reading = None
 
     def add(self, reading: dict) -> dict | None:
         """Return an alert when a new completed window confirms an anomaly."""
         session = reading["replay_id"]
         if session != self.session:
             self.session = session
-            self.features = WindowFeatures()
-            self.streak = AlertStreak(self.bundle["threshold"], self.bundle["consecutive"])
-            self.previous = None
-        window = self.features.add(reading["elapsed_seconds"], reading["sensors"])
-        previous, self.previous = self.previous, reading
+            self.window_features = WindowFeatures()
+            self.alert_streak = AlertStreak(self.bundle["threshold"], self.bundle["consecutive"])
+            self.previous_reading = None
+
+        # Add the reading to a 30-second window and extract features when a window is ready.
+        window = self.window_features.add(reading["elapsed_seconds"], reading["sensors"])
+        last_window_reading, self.previous_reading = self.previous_reading, reading
+
         if window is None:
             return None
-        window_end, observed, features, median, reference = window
-        score = float(-self.bundle["model"].score_samples([features])[0])
-        if not self.streak.update(window_end, score):
+
+        window_end, observed, feature_vector, median, reference = window
+
+        # Score the window with the model and flip the sign so higher means more anomalous.
+        score = float(-self.bundle["model"].score_samples([feature_vector])[0])
+
+        if not self.alert_streak.update(window_end, score):
             return None
-        return build_alert(previous, self.bundle, window_end, observed, score, median, reference)
+        return build_alert(last_window_reading, self.bundle, window_end, observed, score, median, reference)
 
 
 def build_alert(reading, bundle, end, observed, score, median, reference):

@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException
 router = APIRouter(prefix="/api/benchmarks")
 RUN_ID = re.compile(r"[0-9]{8}T[0-9]{6}Z-[a-zA-Z0-9_-]+")
 RUNS_DIR = Path(os.getenv(
-    "BENCHMARK_RUNS_DIR", Path(__file__).resolve().parents[2] / "evaluation/llm/runs",
+    "BENCHMARK_RUNS_DIR", Path(__file__).resolve().parents[3] / "evaluation/llm/runs",
 ))
 REFERENCE_FIELDS = {
     "gold_observed_condition • examples": "Observed readings",
@@ -25,7 +25,9 @@ REVIEW_CRITERIA = ("observation", "cause", "checks", "limits")
 
 
 def run_manifest(folder: Path) -> tuple[dict, list[str]]:
+    """Read and validate the run manifest, then return its metadata and case IDs."""
     manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    # Validate the case list and check that the manifest belongs to this run.
     case_ids = manifest["case_ids"]
     if not isinstance(case_ids, list) or not all(isinstance(case_id, str) for case_id in case_ids):
         raise ValueError("Invalid benchmark case IDs.")
@@ -50,19 +52,22 @@ def benchmark_runs() -> dict:
     runs = []
     if RUNS_DIR.is_dir():
         for folder in RUNS_DIR.iterdir():
+            # Only consider run directories with the expected name format.
             if folder.is_symlink() or not folder.is_dir() or not RUN_ID.fullmatch(folder.name):
                 continue
             try:
+                # Hide runs that have yet to record a result.
                 if not (folder / "results.jsonl").stat().st_size:
                     continue
                 run, _ = run_manifest(folder)
             except (OSError, KeyError, TypeError, ValueError):
                 continue
             runs.append(run)
-    return {"runs": sorted(runs, key=lambda run: run["id"], reverse=True)}
+    return {"runs": sorted(runs, key=lambda run_metadata: run["id"], reverse=True)}
 
 
 def read_attempts(path: Path) -> dict:
+    """Read the results file and keep the latest attempt for each case."""
     latest = {}
     if path.is_file():
         with path.open(encoding="utf-8") as source:
@@ -74,11 +79,13 @@ def read_attempts(path: Path) -> dict:
                     if not line.endswith("\n"):
                         break
                     raise
+                # A later attempt for the same case replaces the earlier one.
                 latest[record["case_id"]] = record
     return latest
 
 
 def rag_case(attempt: dict, row: dict) -> dict:
+    """Build the case details from the saved evidence, retrieval results, and review."""
     verdict = row.get("verdict")
     return {
         "evidence": attempt.get("evidence"),
@@ -92,6 +99,7 @@ def rag_case(attempt: dict, row: dict) -> dict:
             "documents": attempt.get("retrieved_documents", []),
         },
         "generation_error": attempt.get("generation_error"),
+        # A missing or unrecognized verdict appears as pending in the UI.
         "review": {
             "verdict": verdict,
             "scores": {
@@ -105,15 +113,19 @@ def rag_case(attempt: dict, row: dict) -> dict:
 
 
 def rag_summary(folder: Path, run: dict, cases: list[dict]) -> dict:
+    """Combine saved retrieval metrics with review counts for the run's split."""
+    # Summarize only the selected split.
     split = run["split"]
     group = [case for case in cases if case["split"] == split]
     saved = {}
     summary_path = folder / "summary.json"
+    # Load retrieval metrics computed by the runner.
     if summary_path.is_file():
         payload = json.loads(summary_path.read_text(encoding="utf-8"))
         if payload.get("run_id") != run["id"]:
             raise ValueError("Summary belongs to a different benchmark run.")
         saved = payload.get(split, {})
+    # Count verdicts from the current case reviews.
     verdicts = [
         case["review"]["verdict"] if case["review"] else "pending"
         for case in group
@@ -136,6 +148,7 @@ def rag_summary(folder: Path, run: dict, cases: list[dict]) -> dict:
 def benchmark_run(run_id: str) -> dict:
     """Join the latest recorded attempt with the case metadata and reference answers."""
     folder = RUNS_DIR / run_id
+    # Validate the run ID before opening any result files.
     if not RUN_ID.fullmatch(run_id) or folder.is_symlink() or not folder.is_dir():
         raise HTTPException(404, "Benchmark run not found.")
     try:
@@ -144,6 +157,7 @@ def benchmark_run(run_id: str) -> dict:
         attempts = read_attempts(folder / "results.jsonl")
         review_path = folder / "review.csv"
         review = {}
+        # A run can be opened before it has been reviewed.
         if review_path.is_file():
             with review_path.open(encoding="utf-8-sig", newline="") as source:
                 review = {
@@ -151,6 +165,7 @@ def benchmark_run(run_id: str) -> dict:
                     if row.get("run_id", run_id) == run_id
                 }
 
+        # Keep every case in manifest order, even when a result is missing.
         cases = []
         for case_id in case_ids:
             attempt = attempts.get(case_id, {})

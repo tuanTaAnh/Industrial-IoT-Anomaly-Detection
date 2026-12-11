@@ -102,10 +102,12 @@ def active_replay(request: Request) -> Replay:
 
 @app.get("/streaming")
 async def get_streaming(request: Request) -> StreamingState:
+    """Return whether the telemetry replay is currently running."""
     return StreamingState(running=active_replay(request).running)
 
 
 @app.put("/streaming")
 async def update_streaming(state: StreamingState, request: Request) -> StreamingState:
+    """Pause or resume the telemetry replay at its current position."""
     await active_replay(request).set_running(state.running)
     return state
