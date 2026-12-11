@@ -1,4 +1,5 @@
 import React, { Fragment, useEffect, useState } from 'react';
+import { SKAB_CHANNELS } from './SensorReadings.jsx';
 import './benchmark.css';
 
 const dateFormat = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' });
@@ -47,6 +48,63 @@ function GeneratedExplanation({ result }) {
       ))}</ul></dd>
       <dt>Missing information</dt><dd>{result.missing_information}</dd>
     </dl>
+  );
+}
+
+function QwenInput({ evidence, request }) {
+  const detector = evidence?.detector;
+  const reading = evidence?.reading?.sensors;
+  const context = evidence?.database_context;
+  const measurement = (value, unit = '') => value == null ? '—' : `${value}${unit}`;
+
+  return (
+    <section>
+      <h3>Qwen input</h3>
+      {evidence && (
+        <>
+          <dl className="benchmark-run-info">
+            <div><dt>Machine</dt><dd>{evidence.machine_id ?? '—'}</dd></div>
+            <div><dt>Detector score</dt><dd>{measurement(detector?.score)}</dd></div>
+            <div><dt>Threshold</dt><dd>{measurement(detector?.threshold)}</dd></div>
+            <div><dt>Maintenance records</dt><dd>{context?.maintenance_history?.length ?? '—'}</dd></div>
+          </dl>
+          {reading && (
+            <div className="benchmark-input-table">
+              <table aria-label="Sensor inputs">
+                <thead><tr>
+                  <th scope="col">Sensor</th>
+                  <th scope="col">Reference median</th>
+                  <th scope="col">Alert-window median</th>
+                  <th scope="col">Point reading</th>
+                </tr></thead>
+                <tbody>{SKAB_CHANNELS.map(([key, label, unit]) => (
+                  <tr key={key}>
+                    <th scope="row">{label}</th>
+                    <td>{measurement(detector?.reference_median?.[key], unit)}</td>
+                    <td>{measurement(detector?.median?.[key], unit)}</td>
+                    <td>{measurement(reading[key], unit)}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+      {request ? (
+        <details>
+          <summary>Raw Qwen request</summary>
+          <pre>{JSON.stringify(request, null, 2)}</pre>
+        </details>
+      ) : (
+        <>
+          <p>No exact Qwen request was saved for this case.</p>
+          {evidence && <details>
+            <summary>Saved evidence JSON</summary>
+            <pre>{JSON.stringify(evidence, null, 2)}</pre>
+          </details>}
+        </>
+      )}
+    </section>
   );
 }
 
@@ -103,7 +161,7 @@ function ReviewDetails({ review }) {
 function CaseDetails({ item }) {
   return (
     <div className="benchmark-case-details" id={`benchmark-case-${item.case_id}`}>
-      {item.retrieval && <RetrievalDetails retrieval={item.retrieval} />}
+      {item.retrieval && <QwenInput evidence={item.evidence} request={item.request} />}
       <section>
         <h3>Generated explanation</h3>
         {item.parsed && <GeneratedExplanation result={item.parsed} />}
@@ -117,6 +175,7 @@ function CaseDetails({ item }) {
           </details>
         )}
       </section>
+      {item.retrieval && <RetrievalDetails retrieval={item.retrieval} />}
       {item.retrieval ? <ReviewDetails review={item.review} /> : <section>
         <h3>Gold reference</h3>
         {Object.keys(item.reference).length ? (

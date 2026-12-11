@@ -43,9 +43,20 @@ def retrieval_query(evidence: dict) -> str:
         for key, (label, unit, floor) in channels.items():
             observed = model["median"][key]
             reference = model["reference_median"][key]
+            if observed == reference:
+                continue
             relative = abs(observed - reference) / max(abs(reference), floor)
-            changes.append((relative, f"{label} changed from {reference:.4g} to {observed:.4g} {unit}"))
-        observations = "; ".join(description for _, description in sorted(changes, reverse=True)[:3])
+            direction = "increased" if observed > reference else "decreased"
+            changes.append((relative, f"{label} {direction} from {reference:.12g} to {observed:.12g} {unit}"))
+        parts = [description for _, description in sorted(changes, reverse=True)[:3]]
+        if not parts:
+            parts.append("All supplied sensor window medians are unchanged from their references")
+            for key in ("accel_1_rms_g", "accel_2_rms_g"):
+                median = model["median"][key]
+                point = reading["sensors"][key]
+                if point > median:
+                    parts.append(f"{channels[key][0]} instantaneous reading was {point:.12g} g, above the unchanged window median of {median:.12g} g")
+        observations = "; ".join(parts)
         return f"Water circulation pump. {observations}. Find monitoring and inspection guidance."
     return (
         f"{asset['model_name']} {asset['machine_type']}. "
@@ -56,11 +67,12 @@ def retrieval_query(evidence: dict) -> str:
     )
 
 
-def retrieve_documents(base_url: str, evidence: dict) -> list[dict]:
-    """Rank eligible full documents by cosine distance and return up to three."""
+def retrieve_documents(base_url: str, evidence: dict, *, query: str | None = None,
+                       limit: int | None = 3) -> list[dict]:
+    """Rank eligible full documents by cosine distance, returning the top three by default."""
     asset = evidence["database_context"]["asset"]
     fault_type = None if "sensors" in evidence["reading"] else evidence["fault_type"]
-    vector, = embed_texts(base_url, [retrieval_query(evidence)])
+    vector, = embed_texts(base_url, [query if query is not None else retrieval_query(evidence)])
     with psycopg.connect(connect_timeout=5, row_factory=dict_row) as conn:
         return conn.execute(
             """
@@ -70,7 +82,7 @@ def retrieve_documents(base_url: str, evidence: dict) -> list[dict]:
                    (machine_id IS NULL AND model_name = %s))
               AND (%s::text IS NULL OR fault_type = %s)
             ORDER BY embedding <=> %s::vector, evidence_id
-            LIMIT 3
+            LIMIT %s
             """,
-            (EMBEDDING_MODEL, evidence["machine_id"], asset["model_name"], fault_type, fault_type, vector),
+            (EMBEDDING_MODEL, evidence["machine_id"], asset["model_name"], fault_type, fault_type, vector, limit),
         ).fetchall()

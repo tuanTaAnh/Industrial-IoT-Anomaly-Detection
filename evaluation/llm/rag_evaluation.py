@@ -1,10 +1,12 @@
 """Evaluate saved SKAB cases using the production retriever and Ollama client."""
 
 import csv
+import hashlib
 import json
 import os
 import time
 from collections import Counter
+from datetime import datetime, timezone
 from pathlib import Path
 from statistics import mean, median
 from tempfile import mkdtemp
@@ -13,10 +15,11 @@ from unittest.mock import patch
 
 from openpyxl import load_workbook
 
-from benchmark import HERE, digest, keyed_rows, utc_now
-from prompt import SYSTEM_PROMPT
+from prompt import PROMPT_PATH, SYSTEM_PROMPT
 
-WORKBOOK = HERE / "llm_explanation_benchmark_v3.xlsx"
+HERE = Path(__file__).resolve().parent
+WORKBOOK = HERE / "benchmark" / "llm_explanation_benchmark_v4_pilot.xlsx"
+SMOKE_CASES = {"V4-01", "V4-15", "V4-19", "V4-20"}
 ROOT = HERE.parents[1]
 CORPUS = ROOT / "llm-explainer" / "rag"
 TOP_K = 3
@@ -25,52 +28,83 @@ CRITERIA = ("observation", "cause", "checks", "limits")
 REVIEW_FIELDS = ("run_id", "case_id", *CRITERIA, "verdict", "comment", "reviewer")
 
 
-def load_cases(path):
-    corpus_entries = json.loads((CORPUS / "manifest.json").read_text(encoding="utf-8"))
+def digest(value):
+    return hashlib.sha256(value).hexdigest()
+
+
+def keyed_rows(sheet, key, required_columns):
+    rows = sheet.values
+    headers = next(rows, ())
+    if key not in headers or not set(required_columns) <= set(headers):
+        raise ValueError(f"{sheet.title}: missing expected columns.")
+    result = {}
+    for number, row in enumerate(rows, 2):
+        if all(value is None for value in row):
+            continue
+        record = dict(zip(headers, row))
+        identifier = record.get(key)
+        if not isinstance(identifier, str) or not identifier.strip() or identifier in result:
+            raise ValueError(f"{sheet.title} row {number}: missing or duplicate {key} {identifier!r}.")
+        result[identifier] = record
+    return result
+
+
+def utc_now():
+    return datetime.now(timezone.utc)
+
+
+def load_cases(path, inputs_path):
+    with inputs_path.open(encoding="utf-8-sig") as source:
+        payloads = {}
+        for number, line in enumerate(source, 1):
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            case_id = row.get("case_id")
+            if not isinstance(case_id, str) or not case_id.strip() or case_id in payloads:
+                raise ValueError(f"{inputs_path.name} line {number}: missing or duplicate case_id.")
+            payloads[case_id] = row
+
     workbook = load_workbook(path, read_only=True, data_only=True)
     try:
-        index = keyed_rows(workbook["Index"], "case_id", ("split", "family", "case focus"))
-        inputs = keyed_rows(workbook["Inputs"], "case_id", ("user_content",))
-        gold = keyed_rows(workbook["RAG_Gold"], "case_id", ("relevant_evidence_ids", "reason"))
-        explanations = keyed_rows(workbook["Gold"], "case_id", ())
-        config = keyed_rows(workbook["Config"], "key", ("value",))
+        questions = keyed_rows(workbook["Questions"], "Case ID",
+                               ("Scenario", "Question", "Sample answer", "What to check", "Data source"))
+        gold = keyed_rows(workbook["RAG"], "Case ID", ("Expected evidence ID", "Why this source is relevant"))
     finally:
         workbook.close()
-    if not index or not index.keys() == inputs.keys() == gold.keys() == explanations.keys():
-        raise ValueError("Index, Inputs, Gold and RAG_Gold must have identical case IDs.")
-    if Counter(row["split"] for row in index.values()) != {"dev": 2, "test": 20}:
-        raise ValueError("Expected two development cases and twenty test cases.")
+    if questions.keys() != payloads.keys() or questions.keys() != gold.keys():
+        raise ValueError("Questions, RAG and JSONL must have identical case IDs.")
+    if not payloads:
+        raise ValueError("Expected at least one synthetic SKAB case.")
 
     cases = []
-    for case_id, row in index.items():
-        content = json.loads(inputs[case_id]["user_content"])
-        evidence = content["evidence"]
-        if (set(content) != {"evidence"} or "rag_documents" in evidence
-                or "sensors" not in evidence["reading"] or not isinstance(evidence["detector"], dict)
-                or row["family"] not in ("replay", "synthetic")):
-            raise ValueError(f"{case_id}: expected SKAB evidence without schema or RAG documents.")
-        asset = evidence["database_context"]["asset"]
-        eligible = {Path(document["file"]).stem for document in corpus_entries
-                    if document.get("machine_id") == evidence["machine_id"]
-                    or (not document.get("machine_id") and document.get("model_name")
-                        and document["model_name"] == asset["model_name"])}
-        label = gold[case_id]
-        ids = json.loads(label["relevant_evidence_ids"])
-        if (not isinstance(ids, list) or not all(isinstance(item, str) for item in ids)
-                or len(ids) != len(set(ids)) or not set(ids) <= eligible or not label["reason"]):
-            raise ValueError(f"{case_id}: invalid gold IDs or missing relevance rationale.")
+    for case_id, question in questions.items():
+        row = payloads[case_id]
+        evidence = row["evidence"]
+        if (row["split"] != "test" or row["family"] != "synthetic"
+                or row["question"] != question["Question"] or row["case_focus"] != question["Scenario"]
+                or evidence["machine_id"] != "PUMP-01" or "rag_documents" in evidence
+                or "sensors" not in evidence["reading"]):
+            raise ValueError(f"{case_id}: expected matching v4 metadata and pre-retrieval SKAB evidence.")
+        expected = gold[case_id]["Expected evidence ID"]
+        reason = gold[case_id]["Why this source is relevant"]
+        if not isinstance(expected, str) or not expected.strip() or not isinstance(reason, str) or not reason.strip():
+            raise ValueError(f"{case_id}: missing expected source or relevance rationale.")
         cases.append({
-            "case_id": case_id, "split": row["split"], "family": row["family"],
-            "case_focus": row["case focus"], "evidence": evidence,
-            "gold": {"relevant_evidence_ids": ids, "reason": label["reason"]},
+            **{key: row[key] for key in ("case_id", "split", "family", "case_focus", "evidence")},
+            "reference": {"question": question["Question"], "sample_answer": question["Sample answer"],
+                          "criteria": question["What to check"], "data_source": question["Data source"]},
+            "gold": {"relevant_evidence_ids": [] if expected == "No required source" else [expected],
+                     "reason": reason},
         })
-    return config["version"]["value"], cases
+    return cases
 
 
 def retrieval_metrics(gold_ids, returned_ids, status):
-    if status == "retrieval_error" or not gold_ids:
-        return {"status": "retrieval_error" if status == "retrieval_error" else "N/A",
-                **dict.fromkeys(METRICS)}
+    if not gold_ids:
+        return {"status": "N/A", **dict.fromkeys(METRICS)}
+    if status == "retrieval_error":
+        return {"status": status, **dict.fromkeys(METRICS)}
     gold = set(gold_ids)
     matched = set()
     precisions = []
@@ -113,6 +147,7 @@ def generation(url, model, evidence, timeout):
         "status": "ok" if parsed is not None else "generation_error",
         "schema_pass": parsed is not None, "parsed": parsed, "raw_output": raw,
         "done_reason": response.get("done_reason") if isinstance(response, dict) else None,
+        "request": request,
         "output_schema": request["format"] if request else None,
         "generation_options": {key: request[key] for key in ("options", "stream", "think")} if request else None,
         "prompt_sha256": digest(request["messages"][0]["content"].encode()) if request else None,
@@ -169,7 +204,7 @@ def evaluate_case(case, url, model, timeout):
     query, documents, error = None, [], None
     try:
         query = retrieval_query(evidence)
-        documents = retrieve_documents(url, evidence)
+        documents = retrieve_documents(url, evidence, query=query)
         evidence["rag_documents"] = documents
         status = "ok" if documents else "no_documents"
     except (psycopg.Error, OSError, KeyError, TypeError, ValueError) as exc:
@@ -190,13 +225,15 @@ def summary(run_id, rows, reviews):
     def group(group_rows):
         scored = [row["retrieval_metrics"] for row in group_rows if row["retrieval_metrics"]["status"] == "scored"]
         counts = Counter(row["retrieval_metrics"]["status"] for row in group_rows)
-        verdicts = Counter(row["verdict"] for row in reviews
-                           if row["case_id"] in {case["case_id"] for case in group_rows})
+        ids = {case["case_id"] for case in group_rows}
+        group_reviews = [row for row in reviews if row["case_id"] in ids]
+        verdicts = Counter(row["verdict"] for row in group_reviews)
         return {
             "cases": len(group_rows), "retrieval_metric_denominator": len(scored),
             **{metric: mean(row[metric] for row in scored) if scored else None for metric in METRICS},
             "empty_gold_cases": sum(not row["gold"]["relevant_evidence_ids"] for row in group_rows),
-            "retrieval_metric_na": counts["N/A"], "retrieval_errors": counts["retrieval_error"],
+            "retrieval_metric_na": counts["N/A"],
+            "retrieval_errors": sum(row["retrieval_status"] == "retrieval_error" for row in group_rows),
             "retrieval_no_documents": sum(row["retrieval_status"] == "no_documents" for row in group_rows),
             "schema_pass": sum(row["schema_pass"] for row in group_rows),
             "generation_errors": sum(row["generation_status"] == "generation_error" for row in group_rows),
@@ -204,6 +241,9 @@ def summary(run_id, rows, reviews):
             "median_generation_latency_ms": median(row["generation_latency_ms"] for row in group_rows) if group_rows else None,
             "review": {key: verdicts[key] for key in ("PASS", "FAIL", "ERROR")},
             "review_pending": len(group_rows) - sum(verdicts.values()),
+            "criteria": {name: {"passed": sum(row[name] == "1" for row in group_reviews),
+                                "graded": sum(row[name] in {"0", "1"} for row in group_reviews)}
+                         for name in CRITERIA},
         }
 
     test = [row for row in rows if row["split"] == "test"]
@@ -233,35 +273,83 @@ def review_run(path):
         verdict = ("ERROR" if not has_answer else "PASS"
                    if case["schema_pass"] and scores == ["1"] * len(scores) else "FAIL")
         if (review["run_id"] != path.name or not review["comment"].strip()
-                or review["reviewer"] != "Codex" or review["verdict"] != verdict
+                or review["verdict"] != verdict
                 or any(score not in ("", "0", "1") for score in scores)
                 or (case["schema_pass"] and "" in scores) or (not has_answer and any(scores))):
             raise ValueError(f"{case['case_id']}: invalid review or verdict.")
     save_summary(path, rows, reviews)
 
 
-def run_evaluation(path, split):
+def check_index(corpus, cases, url):
+    from retrieval import retrieval_query, retrieve_documents
+
+    rows = corpus["indexed_rows"]
+    if rows is None:
+        raise ValueError(f"Cannot read the RAG index: {corpus['index_error']}")
+    required = {source for case in cases for source in case["gold"]["relevant_evidence_ids"]}
+    missing = required - {row["evidence_id"] for row in rows}
+    if missing:
+        raise ValueError(f"Expected IDs missing from the index: {', '.join(sorted(missing))}. Re-ingest the corpus.")
+
+    evidence = next(case["evidence"] for case in cases if case["case_id"] == "V4-01")
+    query = "Interpreting changes in motor current using supply voltage, motor ratings and operating load."
+    probe_ids = [
+        document["evidence_id"]
+        for document in retrieve_documents(url, evidence, query=query, limit=None)
+    ]
+    filtered = required - set(probe_ids)
+    if filtered:
+        raise ValueError(f"Expected IDs ineligible for PUMP-01: {', '.join(sorted(filtered))}. Check routing and embeddings.")
+    target = "DOE-MOTOR-CURRENT-LOAD"
+    case_query = retrieval_query(evidence)
+    case_ids = [doc["evidence_id"] for doc in retrieve_documents(url, evidence, query=case_query, limit=None)]
+
+    def probe_result(text, ids):
+        rank = ids.index(target) + 1
+        return {"query": text, "top_3": ids[:TOP_K], "expected_rank": rank,
+                "status": "hit" if rank <= TOP_K else "ranking_miss"}
+
+    direct = probe_result(query, probe_ids)
+    normal = probe_result(case_query, case_ids)
+    print(f"Index checked: {len(required)} expected IDs are eligible. "
+          f"Motor current source ranks {direct['expected_rank']} for the probe "
+          f"and {normal['expected_rank']} for V4-01.", flush=True)
+    return {
+        "expected_ids": sorted(required),
+        "motor_current_probe": direct,
+        "v4_01_query_probe": normal,
+    }
+
+
+def run_evaluation(path, inputs_path, split):
     from retrieval import EMBEDDING_MODEL
 
     workbook_hash = digest(path.read_bytes())
-    version, cases = load_cases(path)
+    inputs_hash = digest(inputs_path.read_bytes())
+    cases = load_cases(path, inputs_path)
+    if (digest(path.read_bytes()) != workbook_hash or digest(inputs_path.read_bytes()) != inputs_hash):
+        raise ValueError("Benchmark input changed during loading.")
+    selected = [case for case in cases if split == "test" or case["case_id"] in SMOKE_CASES]
+    if split == "smoke" and {case["case_id"] for case in selected} != SMOKE_CASES:
+        raise ValueError("The four expected smoke cases are required.")
     url = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
-    model = os.getenv("OLLAMA_MODEL", "qwen3.5:4b")
+    model = "qwen3.5:4b"
     timeout = float(os.getenv("OLLAMA_TIMEOUT_SECONDS", "120"))
-    selected = [case for case in cases if case["split"] == split]
-    if digest(path.read_bytes()) != workbook_hash:
-        raise ValueError("Workbook changed during loading.")
     corpus = corpus_identity()
+    index_check = check_index(corpus, cases, url)
     root = HERE / "runs"
     root.mkdir(exist_ok=True)
     folder = Path(mkdtemp(prefix=utc_now().strftime("%Y%m%dT%H%M%SZ-"), dir=root))
     manifest = {
         "run_id": folder.name, "started_at": utc_now().isoformat(), "mode": "rag_and_llm",
-        "workbook": path.name, "workbook_version": version, "workbook_sha256": workbook_hash,
+        "workbook": path.name, "workbook_version": "4.0", "workbook_sha256": workbook_hash,
+        "inputs": inputs_path.name, "inputs_sha256": inputs_hash,
+        "dataset": f"{len(selected)} synthetic cases using the SKAB alert schema",
+        "system_prompt_path": str(PROMPT_PATH.relative_to(ROOT)),
         "system_prompt_sha256": digest(SYSTEM_PROMPT.encode()), "prompt_source": "production",
-        "case_ids": [case["case_id"] for case in selected], "split": split, "model": model,
+        "case_ids": [case["case_id"] for case in selected], "split": "test", "selection": split, "model": model,
         "model_digests": model_digests(url, (model, EMBEDDING_MODEL)),
-        "corpus": corpus, "retrieval": {
+        "corpus": corpus, "index_check": index_check, "retrieval": {
             "implementation": "retrieval.retrieve_documents", "top_k": TOP_K, "distance": "cosine",
             "embedding_model": EMBEDDING_MODEL, "dimensions": 384, "unit": "one full document per file",
             "filter": "embedding model and machine ID or model fallback, without a fault filter for SKAB",
