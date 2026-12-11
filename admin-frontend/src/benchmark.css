@@ -34,6 +34,7 @@
   font: inherit;
   font-weight: 700;
   cursor: pointer;
+  white-space: nowrap;
 }
 .benchmark-case-arrow::before { content: '▸'; margin-right: 5px; }
 .benchmark-case-toggle[aria-expanded="true"] .benchmark-case-arrow::before { content: '▾'; }
@@ -56,6 +57,9 @@
 .benchmark-case-details ul { margin: 0; padding-left: 18px; }
 .benchmark-case-details summary { color: var(--blue); cursor: pointer; }
 .benchmark-case-details pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.benchmark-input-table { overflow-x: auto; margin: 12px 0; }
+.benchmark-input-table th, .benchmark-input-table td { padding: 6px 8px; }
+.benchmark-input-table tbody th { background: transparent; }
 @media (max-width: 800px) {
   .sidebar nav { flex-wrap: wrap; }
   .benchmark-case-details { grid-template-columns: minmax(0, 1fr); }

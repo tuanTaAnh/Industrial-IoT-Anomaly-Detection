@@ -27,8 +27,7 @@ def explanation_schema(evidence_ids: set[str]) -> dict:
         "type": "object",
         "properties": {
             **{name: {"type": "string", "minLength": 1} for name in TEXT_FIELDS},
-            "possible_causes": {"type": "array", "items": item, "minItems": 1, "maxItems": 2},
-            "next_steps": {"type": "array", "items": item, "minItems": 1, "maxItems": 2},
+            **{name: {"type": "array", "items": item, "minItems": 1, "maxItems": 1} for name in LIST_FIELDS},
         },
         "required": [*TEXT_FIELDS, *LIST_FIELDS],
         "additionalProperties": False,
@@ -56,7 +55,7 @@ def parse_explanation(content: str, evidence_ids: set[str]) -> dict:
             raise ValueError(f"Missing explanation text for {name}.")
     for name in LIST_FIELDS:
         items = result[name]
-        if not isinstance(items, list) or not 1 <= len(items) <= 2:
+        if not isinstance(items, list) or len(items) != 1:
             raise ValueError(f"Invalid explanation list for {name}.")
         for item in items:
             if (not isinstance(item, dict) or item.keys() != {"text", "evidence_id"}

@@ -81,6 +81,8 @@ def read_attempts(path: Path) -> dict:
 def rag_case(attempt: dict, row: dict) -> dict:
     verdict = row.get("verdict")
     return {
+        "evidence": attempt.get("evidence"),
+        "request": attempt.get("request"),
         "retrieval": {
             "query": attempt.get("retrieval_query"),
             "status": attempt.get("retrieval_status"),

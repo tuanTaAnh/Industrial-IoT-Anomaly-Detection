@@ -309,80 +309,16 @@ can keep scoring with MLflow stopped.
   `6b7e846d6b6c45ebb8d3342bd301db44` (v1) and
   `53b9b715762c43f8941fb309b22283f2` (v2).
 
-## Offline LLM explanation benchmark
+## Offline RAG and LLM explanation benchmark
 
-Run the benchmark from the repository root with Python on the host. The
-[workbook](evaluation/llm/llm_explanation_benchmark_v1.xlsx) provides the baseline
-prompt, case inputs, reference answers, and review rubric. By default, the
-runner uses the current production prompt from the LLM Explainer. It sends
-each case to the local Ollama server in a separate chat. Validation works
-offline. Generation requires a running Ollama server and `qwen3.5:4b`.
+[Workbook v4 pilot](evaluation/llm/benchmark/llm_explanation_benchmark_v4_pilot.xlsx) and
+[benchmark inputs](evaluation/llm/benchmark/benchmark_inputs.jsonl) define 10
+synthetic cases using the SKAB alert schema. The runner joins them by case ID
+and sends the evidence to the streaming retriever and Ollama client. Sample
+answers, review criteria and expected source IDs are used for evaluation.
+PostgreSQL must have the current corpus indexed and Ollama must have both models.
 
-```bash
-python3.13 -m venv .venv-llm-benchmark
-source .venv-llm-benchmark/bin/activate
-python -m pip install openpyxl==3.1.5
-python evaluation/llm/benchmark.py validate
-python evaluation/llm/benchmark.py run --split test
-```
-
-The test split contains 14 SKAB replay cases and 6 synthetic fixtures.
-Use `run --split dev` for the two development cases. The benchmark measures
-explanation generation with preselected evidence. It does not need Docker,
-Kafka, PostgreSQL, or a live retrieval service.
-
-To compare the production prompt with the original workbook baseline on the
-same cases and inference options, start a separate baseline run:
-
-```bash
-python evaluation/llm/benchmark.py run --split test --prompt-source workbook
-```
-
-Each run prints its directory under `evaluation/llm/runs/`. It contains:
-
-- `manifest.json` with the selected cases, model tag and digest, inference
-  options, prompt source, and workbook and prompt hashes.
-- `results.jsonl` with one record per attempt, including the raw assistant
-  response, parsed JSON, schema result, latency, and error status.
-- `review.csv` with the response and matching Gold row. Use the workbook to
-  check the source evidence, then enter 0 or 1 for `observation`, `cause`,
-  `checks`, and `limits`. The rubric accepts equivalent wording and
-  reasonable rounding. An allowed source ID must also support the claim
-  or check it is cited for.
-
-Pass the printed run directory to summarize or retry. For example, replace
-`RUN_DIR` below with its path and `B03` with a failed or missing case ID:
-
-```bash
-python evaluation/llm/benchmark.py summarize RUN_DIR
-python evaluation/llm/benchmark.py retry RUN_DIR --case B03 --timeout 180
-```
-
-A retry reads the prompt from the original source and checks its hash before
-calling Ollama. Start a new run after changing the production prompt. A retry
-appends to the attempt log and exports a new review CSV. Existing
-review files keep their scores. Technical summaries use the latest attempt
-and report median end-to-end request latency for completed Ollama calls.
-Keep the workbook and model configuration fixed for the test split.
-
-Open **Benchmark** in the Admin dashboard to select a saved run and inspect each
-case. Expand a case ID to compare the generated explanation with the Gold
-reference and view the raw response. Use **Refresh runs** after running or
-retrying the CLI. Docker Compose mounts the local benchmark run directory
-read-only in the Admin Backend.
-
-### RAG and LLM explanation evaluation
-
-[Workbook v3](evaluation/llm/llm_explanation_benchmark_v3.xlsx) uses the same two
-development cases and twenty test cases as the
-[v2 baseline](evaluation/llm/llm_explanation_benchmark_v2.xlsx), with relevance
-judgments for the published-source corpus. The benchmark calls the streaming
-retriever and Ollama client using the saved SKAB evidence. PostgreSQL must have
-the current RAG corpus indexed and Ollama must have both configured models.
-Codex authored the relevance gold, explanation references, and per-case review.
-Review or edit those judgments in the workbook and CSV before citing the scores.
-
-From the repo root, start with the development split. The one-off container
+Run the pilot from the repo root. The one-off container
 uses the LLM Explainer's dependencies and network settings. The command keeps
 PostgreSQL transactions read-only and writes only the evaluation run output.
 
@@ -396,13 +332,17 @@ run_rag_eval() {
     llm-explainer sh -c 'python -m pip install -q openpyxl==3.1.5 &&
       python -B -u evaluation/llm/benchmark.py rag-run --split "$1"' sh "$1"
 }
-run_rag_eval dev
 run_rag_eval test
 ```
 
-Each run records the frozen workbook and prompt hashes and the indexed corpus
-fingerprint in `manifest.json`. Read `results.jsonl` for the retrieved documents
-and actual Qwen input and output. `summary.json` reports retrieval metrics on
-successful queries with nonempty gold. Empty-gold cases and query errors are
-reported separately. After reviewing the test cases in `review.csv`, update the
-summary with `python evaluation/llm/benchmark.py rag-review RUN_DIR`.
+Each run records the workbook, JSONL and prompt hashes and an index fingerprint
+in `manifest.json`. Read `results.jsonl` for the ranked documents, actual Qwen
+request and response. Retrieval metrics use successful queries with a required
+source. After filling in `review.csv`, run
+`python evaluation/llm/benchmark.py rag-review RUN_DIR` to update the summary.
+An explanation passes when the response matches the schema and all four review
+criteria pass. A sensor-based explanation and check can pass on a retrieval miss.
+
+Open **Benchmark** in the Admin dashboard to inspect a saved run. Expand a case
+to view its retrieval evidence, generated explanation, and review. Use
+**Refresh runs** after running the benchmark or updating a review.
