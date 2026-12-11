@@ -1,15 +1,12 @@
 """Embed alert context and search the demo corpus in PostgreSQL."""
 
 import json
-import os
 
 import psycopg
 from psycopg.rows import dict_row
 
+from config import EMBEDDING_MODEL
 from ollama_client import post_json
-
-
-EMBEDDING_MODEL = os.getenv("OLLAMA_EMBED_MODEL", "all-minilm:22m")
 
 
 def embed_texts(base_url: str, texts: list[str]) -> list[str]:

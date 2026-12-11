@@ -311,14 +311,14 @@ can keep scoring with MLflow stopped.
 
 ## Offline RAG and LLM explanation benchmark
 
-[Workbook v4 pilot](evaluation/llm/benchmark/llm_explanation_benchmark_v4_pilot.xlsx) and
-[benchmark inputs](evaluation/llm/benchmark/benchmark_inputs.jsonl) define 10
+[Benchmark workbook](evaluation/llm/benchmark/llm_explanation_benchmark.xlsx) and
+[benchmark inputs](evaluation/llm/benchmark/benchmark_inputs.jsonl) define 20
 synthetic cases using the SKAB alert schema. The runner joins them by case ID
 and sends the evidence to the streaming retriever and Ollama client. Sample
 answers, review criteria and expected source IDs are used for evaluation.
 PostgreSQL must have the current corpus indexed and Ollama must have both models.
 
-Run the pilot from the repo root. The one-off container
+Run the benchmark from the repo root. The one-off container
 uses the LLM Explainer's dependencies and network settings. The command keeps
 PostgreSQL transactions read-only and writes only the evaluation run output.
 
@@ -337,12 +337,12 @@ run_rag_eval test
 
 Each run records the workbook, JSONL and prompt hashes and an index fingerprint
 in `manifest.json`. Read `results.jsonl` for the ranked documents, actual Qwen
-request and response. Retrieval metrics use successful queries with a required
-source. After filling in `review.csv`, run
-`python evaluation/llm/benchmark.py rag-review RUN_DIR` to update the summary.
+request and response. `summary.json` contains the automatic metrics. Retrieval
+metrics use successful queries with a required source.
 An explanation passes when the response matches the schema and all four review
 criteria pass. A sensor-based explanation and check can pass on a retrieval miss.
 
-Open **Benchmark** in the Admin dashboard to inspect a saved run. Expand a case
-to view its retrieval evidence, generated explanation, and review. Use
-**Refresh runs** after running the benchmark or updating a review.
+Fill in the run's `review.csv`, then open the run in **Benchmark** on the Admin
+dashboard. Use **Refresh runs** if the page is already open. The dashboard reads
+the review file directly to show scores, verdicts, comments, and verdict totals.
+Expand a case to view its retrieval evidence, generated explanation, and review.
