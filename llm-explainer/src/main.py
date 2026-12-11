@@ -3,11 +3,11 @@
 import asyncio
 import json
 import logging
-import os
 
 import psycopg
 from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
 
+from config import KAFKA_BOOTSTRAP_SERVERS, OLLAMA_BASE_URL, OLLAMA_MODEL, ollama_timeout_seconds
 from database import prepare_evidence, save_explanation
 from evidence import build_evidence
 from ollama_client import explain, model_is_available
@@ -87,10 +87,10 @@ async def generate_explanation(result: dict, url: str, model: str, evidence: dic
 
 async def main() -> None:
     """Subscribe as a separate consumer group and process alerts sequentially."""
-    kafka = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092")
-    url = os.getenv("OLLAMA_BASE_URL", "http://host.docker.internal:11434")
-    model = os.getenv("OLLAMA_MODEL", "qwen3.5:4b")
-    timeout = float(os.getenv("OLLAMA_TIMEOUT_SECONDS", "120"))
+    kafka = KAFKA_BOOTSTRAP_SERVERS
+    url = OLLAMA_BASE_URL
+    model = OLLAMA_MODEL
+    timeout = ollama_timeout_seconds()
     await wait_for_model(url, model)
     consumer = AIOKafkaConsumer(
         "anomaly.detected", bootstrap_servers=kafka, group_id="llm-explainer",

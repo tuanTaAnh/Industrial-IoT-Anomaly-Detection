@@ -1,12 +1,12 @@
 """Ingest one full text file per document into the PostgreSQL demo RAG corpus."""
 
 import json
-import os
 from pathlib import Path
 
 import psycopg
 
-from retrieval import EMBEDDING_MODEL, embed_texts
+from config import EMBEDDING_MODEL, OLLAMA_BASE_URL
+from retrieval import embed_texts
 
 
 CORPUS_PATH = Path(__file__).resolve().parents[1] / "rag"
@@ -56,4 +56,4 @@ def ingest(base_url: str) -> None:
 
 
 if __name__ == "__main__":
-    ingest(os.getenv("OLLAMA_BASE_URL", "http://host.docker.internal:11434"))
+    ingest(OLLAMA_BASE_URL)

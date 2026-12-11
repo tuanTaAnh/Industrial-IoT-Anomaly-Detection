@@ -63,7 +63,7 @@ def benchmark_runs() -> dict:
             except (OSError, KeyError, TypeError, ValueError):
                 continue
             runs.append(run)
-    return {"runs": sorted(runs, key=lambda run_metadata: run["id"], reverse=True)}
+    return {"runs": sorted(runs, key=lambda run_metadata: run_metadata["id"], reverse=True)}
 
 
 def read_attempts(path: Path) -> dict:

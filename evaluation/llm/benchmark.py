@@ -4,7 +4,9 @@ import argparse
 import sys
 from pathlib import Path
 
-EXPLAINER_SRC = Path(__file__).resolve().parents[2] / "llm-explainer" / "src"
+from evaluation_config import ROOT, WORKBOOK
+
+EXPLAINER_SRC = ROOT / "llm-explainer" / "src"
 sys.path.insert(0, str(EXPLAINER_SRC))
 
 
@@ -16,7 +18,7 @@ def main():
     rag_run.add_argument("--workbook", type=Path)
     rag_run.add_argument("--inputs", type=Path)
     args = parser.parse_args()
-    from rag_llm_evaluation import WORKBOOK, run_evaluation
+    from rag_llm_evaluation import run_evaluation
 
     workbook = args.workbook or WORKBOOK
     run_evaluation(workbook, args.inputs or workbook.with_name("benchmark_inputs.jsonl"), args.split)

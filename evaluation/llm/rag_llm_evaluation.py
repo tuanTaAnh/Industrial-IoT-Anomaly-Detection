@@ -3,7 +3,6 @@
 import csv
 import hashlib
 import json
-import os
 import time
 from collections import Counter
 from datetime import datetime, timezone
@@ -15,13 +14,10 @@ from unittest.mock import patch
 
 from openpyxl import load_workbook
 
+from config import EMBEDDING_MODEL, OLLAMA_MODEL, ollama_timeout_seconds
+from evaluation_config import CORPUS, HERE, OLLAMA_BASE_URL, ROOT, SMOKE_CASES
 from prompt import PROMPT_PATH, SYSTEM_PROMPT
 
-HERE = Path(__file__).resolve().parent
-WORKBOOK = HERE / "benchmark" / "llm_explanation_benchmark_v4_pilot.xlsx"
-SMOKE_CASES = {"V4-01", "V4-15", "V4-19", "V4-20"}
-ROOT = HERE.parents[1]
-CORPUS = ROOT / "llm-explainer" / "rag"
 TOP_K = 3
 METRICS = ("hit_at_3", "recall_at_3", "context_precision_at_3")
 CRITERIA = ("observation", "cause", "checks", "limits")
@@ -323,8 +319,6 @@ def check_index(corpus, cases, url):
 
 def run_evaluation(path, inputs_path, split):
     """Run the selected cases and save results, a review template, and a summary."""
-    from retrieval import EMBEDDING_MODEL
-
     # Fingerprint the inputs and confirm they stayed the same while loading.
     workbook_hash = digest(path.read_bytes())
     inputs_hash = digest(inputs_path.read_bytes())
@@ -334,9 +328,9 @@ def run_evaluation(path, inputs_path, split):
     selected = [case for case in cases if split == "test" or case["case_id"] in SMOKE_CASES]
     if split == "smoke" and {case["case_id"] for case in selected} != SMOKE_CASES:
         raise ValueError("The four expected smoke cases are required.")
-    url = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
-    model = "qwen3.5:4b"
-    timeout = float(os.getenv("OLLAMA_TIMEOUT_SECONDS", "120"))
+    url = OLLAMA_BASE_URL
+    model = OLLAMA_MODEL
+    timeout = ollama_timeout_seconds()
     corpus = corpus_identity()
     index_check = check_index(corpus, cases, url)
     root = HERE / "runs"

@@ -311,14 +311,14 @@ can keep scoring with MLflow stopped.
 
 ## Offline RAG and LLM explanation benchmark
 
-[Workbook v4 pilot](evaluation/llm/benchmark/llm_explanation_benchmark_v4_pilot.xlsx) and
-[benchmark inputs](evaluation/llm/benchmark/benchmark_inputs.jsonl) define 10
+[Benchmark workbook](evaluation/llm/benchmark/llm_explanation_benchmark.xlsx) and
+[benchmark inputs](evaluation/llm/benchmark/benchmark_inputs.jsonl) define 20
 synthetic cases using the SKAB alert schema. The runner joins them by case ID
 and sends the evidence to the streaming retriever and Ollama client. Sample
 answers, review criteria and expected source IDs are used for evaluation.
 PostgreSQL must have the current corpus indexed and Ollama must have both models.
 
-Run the pilot from the repo root. The one-off container
+Run the benchmark from the repo root. The one-off container
 uses the LLM Explainer's dependencies and network settings. The command keeps
 PostgreSQL transactions read-only and writes only the evaluation run output.
 
