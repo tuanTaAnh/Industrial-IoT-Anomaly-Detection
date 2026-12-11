@@ -29,16 +29,19 @@ REVIEW_FIELDS = ("run_id", "case_id", *CRITERIA, "verdict", "comment", "reviewer
 
 
 def digest(value):
+    """Return the SHA-256 hash of a byte string."""
     return hashlib.sha256(value).hexdigest()
 
 
 def keyed_rows(sheet, key, required_columns):
+    """Read workbook rows into a lookup keyed by a unique column value."""
     rows = sheet.values
     headers = next(rows, ())
     if key not in headers or not set(required_columns) <= set(headers):
         raise ValueError(f"{sheet.title}: missing expected columns.")
     result = {}
     for number, row in enumerate(rows, 2):
+        # Ignore empty rows and keep Excel row numbers in error messages.
         if all(value is None for value in row):
             continue
         record = dict(zip(headers, row))
@@ -50,10 +53,13 @@ def keyed_rows(sheet, key, required_columns):
 
 
 def utc_now():
+    """Return the current UTC time for run IDs and timestamps."""
     return datetime.now(timezone.utc)
 
 
 def load_cases(path, inputs_path):
+    """Join the JSONL evidence, workbook questions, and retrieval gold by case ID."""
+    # Read the alert evidence before any retrieval takes place.
     with inputs_path.open(encoding="utf-8-sig") as source:
         payloads = {}
         for number, line in enumerate(source, 1):
@@ -72,6 +78,7 @@ def load_cases(path, inputs_path):
         gold = keyed_rows(workbook["RAG"], "Case ID", ("Expected evidence ID", "Why this source is relevant"))
     finally:
         workbook.close()
+    # Require a matching question, payload, and gold row for each case.
     if questions.keys() != payloads.keys() or questions.keys() != gold.keys():
         raise ValueError("Questions, RAG and JSONL must have identical case IDs.")
     if not payloads:
@@ -81,6 +88,7 @@ def load_cases(path, inputs_path):
     for case_id, question in questions.items():
         row = payloads[case_id]
         evidence = row["evidence"]
+        # Check that the input matches the workbook and contains no retrieved documents.
         if (row["split"] != "test" or row["family"] != "synthetic"
                 or row["question"] != question["Question"] or row["case_focus"] != question["Scenario"]
                 or evidence["machine_id"] != "PUMP-01" or "rag_documents" in evidence
@@ -90,6 +98,7 @@ def load_cases(path, inputs_path):
         reason = gold[case_id]["Why this source is relevant"]
         if not isinstance(expected, str) or not expected.strip() or not isinstance(reason, str) or not reason.strip():
             raise ValueError(f"{case_id}: missing expected source or relevance rationale.")
+        # Keep reference answers and gold IDs separate from the model evidence.
         cases.append({
             **{key: row[key] for key in ("case_id", "split", "family", "case_focus", "evidence")},
             "reference": {"question": question["Question"], "sample_answer": question["Sample answer"],
@@ -101,6 +110,7 @@ def load_cases(path, inputs_path):
 
 
 def retrieval_metrics(gold_ids, returned_ids, status):
+    """Compute Hit@3, Recall@3, and Context Precision@3 for one case."""
     if not gold_ids:
         return {"status": "N/A", **dict.fromkeys(METRICS)}
     if status == "retrieval_error":
@@ -111,6 +121,7 @@ def retrieval_metrics(gold_ids, returned_ids, status):
     for rank, evidence_id in enumerate(returned_ids[:TOP_K], 1):
         if evidence_id in gold and evidence_id not in matched:
             matched.add(evidence_id)
+            # Record precision at this rank only for a new relevant document.
             precisions.append(len(matched) / rank)
     return {
         "status": "scored", "hit_at_3": int(bool(matched)), "recall_at_3": len(matched) / len(gold),
@@ -119,23 +130,27 @@ def retrieval_metrics(gold_ids, returned_ids, status):
 
 
 def generation(url, model, evidence, timeout):
+    """Call Qwen through the production client and capture its request and response."""
     import ollama_client
 
     trace = {"request": None, "response": None}
     send = ollama_client.post_json
 
     def capture(base_url, endpoint, payload, timeout):
+        """Record the request and response around the real Ollama call."""
         trace["request"] = payload
         trace["response"] = send(base_url, endpoint, payload, timeout)
         return trace["response"]
 
     started = time.perf_counter()
     parsed, error = None, None
+    # Capture the exchange while letting the production client validate the answer.
     with patch.object(ollama_client, "post_json", capture):
         try:
             parsed = ollama_client.explain(url, model, evidence, timeout)
         except (OSError, KeyError, TypeError, ValueError) as exc:
             error = f"{type(exc).__name__}: {exc}"
+    # Keep the raw answer available even if it fails validation.
     response = trace["response"]
     message = response.get("message", {}) if isinstance(response, dict) else {}
     raw = message.get("content") if isinstance(message, dict) else None
@@ -156,6 +171,7 @@ def generation(url, model, evidence, timeout):
 
 
 def indexed_corpus():
+    """Read the indexed document metadata and fingerprints from PostgreSQL."""
     import psycopg
     from psycopg.rows import dict_row
 
@@ -169,6 +185,7 @@ def indexed_corpus():
 
 
 def corpus_identity():
+    """Record fingerprints for the source files and the current database index."""
     source = json.loads((CORPUS / "manifest.json").read_text(encoding="utf-8"))
     sources = [{"file": item["file"], "sha256": digest((CORPUS / "raw" / item["file"]).read_bytes())}
                for item in source]
@@ -186,6 +203,7 @@ def corpus_identity():
 
 
 def model_digests(url, model_names):
+    """Look up installed Ollama model digests for the run manifest."""
     try:
         with urlopen(f"{url.rstrip('/')}/api/tags", timeout=5) as response:
             rows = json.load(response)["models"]
@@ -196,6 +214,7 @@ def model_digests(url, model_names):
 
 
 def evaluate_case(case, url, model, timeout):
+    """Retrieve documents, score retrieval, and generate an explanation for one case."""
     import psycopg
     from retrieval import retrieval_query, retrieve_documents
 
@@ -203,6 +222,7 @@ def evaluate_case(case, url, model, timeout):
     started = time.perf_counter()
     query, documents, error = None, [], None
     try:
+        # Retrieve the top documents using the same evidence as streaming.
         query = retrieval_query(evidence)
         documents = retrieve_documents(url, evidence, query=query)
         evidence["rag_documents"] = documents
@@ -212,6 +232,7 @@ def evaluate_case(case, url, model, timeout):
         status = "retrieval_error"
     latency = round(1000 * (time.perf_counter() - started), 2)
     ids = [document["evidence_id"] for document in documents]
+    # Run generation with the available evidence, even if retrieval failed.
     return {
         **case, "evidence": evidence, "retrieval_query": query,
         "retrieved_documents": [{**doc, "rank": rank} for rank, doc in enumerate(documents, 1)],
@@ -221,13 +242,13 @@ def evaluate_case(case, url, model, timeout):
     }
 
 
-def summary(run_id, rows, reviews):
+def summary(run_id, rows):
+    """Summarize automatic metrics by split and test case family."""
     def group(group_rows):
+        """Aggregate retrieval and generation results for one group of cases."""
+        # Only scored cases contribute to the retrieval averages.
         scored = [row["retrieval_metrics"] for row in group_rows if row["retrieval_metrics"]["status"] == "scored"]
         counts = Counter(row["retrieval_metrics"]["status"] for row in group_rows)
-        ids = {case["case_id"] for case in group_rows}
-        group_reviews = [row for row in reviews if row["case_id"] in ids]
-        verdicts = Counter(row["verdict"] for row in group_reviews)
         return {
             "cases": len(group_rows), "retrieval_metric_denominator": len(scored),
             **{metric: mean(row[metric] for row in scored) if scored else None for metric in METRICS},
@@ -239,11 +260,6 @@ def summary(run_id, rows, reviews):
             "generation_errors": sum(row["generation_status"] == "generation_error" for row in group_rows),
             "median_retrieval_latency_ms": median(row["retrieval_latency_ms"] for row in group_rows) if group_rows else None,
             "median_generation_latency_ms": median(row["generation_latency_ms"] for row in group_rows) if group_rows else None,
-            "review": {key: verdicts[key] for key in ("PASS", "FAIL", "ERROR")},
-            "review_pending": len(group_rows) - sum(verdicts.values()),
-            "criteria": {name: {"passed": sum(row[name] == "1" for row in group_reviews),
-                                "graded": sum(row[name] in {"0", "1"} for row in group_reviews)}
-                         for name in CRITERIA},
         }
 
     test = [row for row in rows if row["split"] == "test"]
@@ -253,34 +269,15 @@ def summary(run_id, rows, reviews):
                                for family in ("replay", "synthetic")}}
 
 
-def save_summary(path, rows, reviews=()):
-    result = summary(path.name, rows, reviews)
+def save_summary(path, rows):
+    """Write the run summary to disk and print it."""
+    result = summary(path.name, rows)
     (path / "summary.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(result, indent=2))
 
 
-def review_run(path):
-    rows = [json.loads(line) for line in (path / "results.jsonl").read_text(encoding="utf-8").splitlines()]
-    with (path / "review.csv").open(newline="", encoding="utf-8-sig") as file:
-        reviews = list(csv.DictReader(file))
-    by_id = {row["case_id"]: row for row in rows if row["split"] == "test"}
-    if len(reviews) != len(by_id) or {row["case_id"] for row in reviews} != by_id.keys() or not by_id:
-        raise ValueError("Review must contain each completed test case exactly once.")
-    for review in reviews:
-        case = by_id[review["case_id"]]
-        scores = [review[key] for key in CRITERIA]
-        has_answer = isinstance(case["raw_output"], str) and bool(case["raw_output"].strip())
-        verdict = ("ERROR" if not has_answer else "PASS"
-                   if case["schema_pass"] and scores == ["1"] * len(scores) else "FAIL")
-        if (review["run_id"] != path.name or not review["comment"].strip()
-                or review["verdict"] != verdict
-                or any(score not in ("", "0", "1") for score in scores)
-                or (case["schema_pass"] and "" in scores) or (not has_answer and any(scores))):
-            raise ValueError(f"{case['case_id']}: invalid review or verdict.")
-    save_summary(path, rows, reviews)
-
-
 def check_index(corpus, cases, url):
+    """Check that expected sources are indexed and probe motor-current ranking."""
     from retrieval import retrieval_query, retrieve_documents
 
     rows = corpus["indexed_rows"]
@@ -291,6 +288,7 @@ def check_index(corpus, cases, url):
     if missing:
         raise ValueError(f"Expected IDs missing from the index: {', '.join(sorted(missing))}. Re-ingest the corpus.")
 
+    # Inspect all eligible documents to distinguish filtering from a ranking miss.
     evidence = next(case["evidence"] for case in cases if case["case_id"] == "V4-01")
     query = "Interpreting changes in motor current using supply voltage, motor ratings and operating load."
     probe_ids = [
@@ -301,10 +299,12 @@ def check_index(corpus, cases, url):
     if filtered:
         raise ValueError(f"Expected IDs ineligible for PUMP-01: {', '.join(sorted(filtered))}. Check routing and embeddings.")
     target = "DOE-MOTOR-CURRENT-LOAD"
+    # Compare the direct motor-current query with the normal query for V4-01.
     case_query = retrieval_query(evidence)
     case_ids = [doc["evidence_id"] for doc in retrieve_documents(url, evidence, query=case_query, limit=None)]
 
     def probe_result(text, ids):
+        """Report the expected document's rank and whether it made the top three."""
         rank = ids.index(target) + 1
         return {"query": text, "top_3": ids[:TOP_K], "expected_rank": rank,
                 "status": "hit" if rank <= TOP_K else "ranking_miss"}
@@ -322,8 +322,10 @@ def check_index(corpus, cases, url):
 
 
 def run_evaluation(path, inputs_path, split):
+    """Run the selected cases and save results, a review template, and a summary."""
     from retrieval import EMBEDDING_MODEL
 
+    # Fingerprint the inputs and confirm they stayed the same while loading.
     workbook_hash = digest(path.read_bytes())
     inputs_hash = digest(inputs_path.read_bytes())
     cases = load_cases(path, inputs_path)
@@ -360,6 +362,7 @@ def run_evaluation(path, inputs_path, split):
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print(f"Run directory: {folder}", flush=True)
     rows = []
+    # Save each case as it finishes so progress is visible during the run.
     with (folder / "results.jsonl").open("x", encoding="utf-8", buffering=1) as output:
         for case in selected:
             row = evaluate_case(case, url, model, timeout)
@@ -369,10 +372,12 @@ def run_evaluation(path, inputs_path, split):
             print(json.dumps(row, ensure_ascii=False), file=output)
             rows.append(row)
             print(case["case_id"], row["retrieval_status"], row["generation_status"], flush=True)
+    # Create one blank review row for each completed test case.
     with (folder / "review.csv").open("x", encoding="utf-8-sig", newline="") as output:
         writer = csv.DictWriter(output, fieldnames=REVIEW_FIELDS)
         writer.writeheader()
         writer.writerows({"run_id": folder.name, "case_id": row["case_id"]} for row in rows if row["split"] == "test")
+    # Check that the index fingerprint still matches the one recorded at startup.
     manifest["corpus_index_verified_at_end"] = (
         corpus["indexed_rows"] is not None and corpus_identity()["index_sha256"] == corpus["index_sha256"]
     )

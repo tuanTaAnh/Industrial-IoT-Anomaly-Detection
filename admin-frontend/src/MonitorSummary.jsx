@@ -29,7 +29,7 @@ export function MonitorSummary({ events, machineCount, machine }) {
   return (
     <section className="summary-grid" aria-label="Monitoring summary">
       <article className="metric metric--blue">
-        <h2>Sensor samples</h2>
+        <h2>Recent readings</h2>
         <p className="metric-value">{formatNumber(sensors.length)}</p>
         <p className="metric-note">{formatNumber(machineCount)} {machineCount === 1 ? 'machine' : 'machines'} in the recent log</p>
       </article>

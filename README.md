@@ -337,12 +337,12 @@ run_rag_eval test
 
 Each run records the workbook, JSONL and prompt hashes and an index fingerprint
 in `manifest.json`. Read `results.jsonl` for the ranked documents, actual Qwen
-request and response. Retrieval metrics use successful queries with a required
-source. After filling in `review.csv`, run
-`python evaluation/llm/benchmark.py rag-review RUN_DIR` to update the summary.
+request and response. `summary.json` contains the automatic metrics. Retrieval
+metrics use successful queries with a required source.
 An explanation passes when the response matches the schema and all four review
 criteria pass. A sensor-based explanation and check can pass on a retrieval miss.
 
-Open **Benchmark** in the Admin dashboard to inspect a saved run. Expand a case
-to view its retrieval evidence, generated explanation, and review. Use
-**Refresh runs** after running the benchmark or updating a review.
+Fill in the run's `review.csv`, then open the run in **Benchmark** on the Admin
+dashboard. Use **Refresh runs** if the page is already open. The dashboard reads
+the review file directly to show scores, verdicts, comments, and verdict totals.
+Expand a case to view its retrieval evidence, generated explanation, and review.
