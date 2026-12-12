@@ -2,15 +2,20 @@
 
 import csv
 import json
-from shutil import copyfile
 from pathlib import Path
+from shutil import copyfile
+from tempfile import mkdtemp
 
 import joblib
 import numpy as np
 import sklearn
 from sklearn.ensemble import IsolationForest
 
-from skab_data import REVISION
+from training.config import (
+    ACTIVE, ALERT_RULES, ARTIFACTS_DIR, BASELINE, BASELINE_RULE, FOREST_N_ESTIMATORS,
+    FOREST_RANDOM_STATE, MAX_SAMPLES_OPTIONS, REPLAY_FIXTURE,
+)
+from training.skab_data import REVISION
 from windowing import AlertStreak, WINDOW_SECONDS, WARMUP_SECONDS, WindowFeatures
 
 
@@ -24,7 +29,7 @@ def build_windows(rows):
             yield end, observed, values
 
 
-def fit_detector(normal):
+def fit_detector(normal, max_samples=MAX_SAMPLES_OPTIONS[0], *, n_estimators=FOREST_N_ESTIMATORS):
     """Fit on normal SKAB windows using periodic baseline resets."""
     windows = []
     for start in range(0, normal[-1][0] + 1, 600):
@@ -32,7 +37,8 @@ def fit_detector(normal):
                    for seconds, stamp, sensors, anomaly, change in normal
                    if start <= seconds < start + 600]
         windows.extend(build_windows(segment))
-    model = IsolationForest(n_estimators=150, random_state=516)
+    model = IsolationForest(n_estimators=n_estimators, max_samples=max_samples,
+                            random_state=FOREST_RANDOM_STATE)
     model.fit(np.stack([values for _, _, values in windows]))
     return model, len(windows)
 
@@ -83,44 +89,31 @@ def evaluate(scored, threshold, consecutive):
     return results
 
 
-def calibrate(scored):
-    """Select threshold and alert streak using validation experiments alone."""
-    normal_scores = [
-        score for run in scored.values() for end, _, score in run["scores"]
-        if not any(start < end and stop > end - WINDOW_SECONDS for start, stop in run["intervals"])
-    ]
-    candidates = []
-    for threshold in np.quantile(normal_scores, [.75, .85, .9, .93, .95, .97, .98, .99, 1]):
-        for consecutive in (1, 2, 3):
-            results = evaluate(scored, threshold, consecutive)
-            detected = sum(row["detected"] for row in results)
-            episodes = sum(row["episodes"] for row in results)
-            false = sum(row["false_alerts"] + row["duplicate_alerts"] for row in results)
-            delays = [delay for row in results for delay in row["detection_delays_seconds"]]
-            rank = (2 * detected / max(episodes + detected + false, 1), -false,
-                    -float(np.median(delays)) if delays else -float("inf"))
-            candidates.append((rank, float(threshold), consecutive))
-    _, threshold, consecutive = max(candidates)
-    return threshold, consecutive
-
-
-def export(root: Path, model, threshold, consecutive, test, results):
-    """Export runtime artifacts and store identifying labels outside runtime paths."""
-    model_dir = root / "iot-processor" / "model"
-    model_dir.mkdir(exist_ok=True)
-    bundle = {"model": model, "threshold": threshold, "consecutive": consecutive,
+def save_baseline(model, threshold):
+    """Save this run's forest and initialize the demo's original bundles once."""
+    bundle = {"model": model, "threshold": threshold, "consecutive": ALERT_RULES[BASELINE_RULE],
               "version": "skab-iforest-v1", "sklearn_version": sklearn.__version__}
-    folder = root / "notebooks" / "artifacts"
-    folder.mkdir(exist_ok=True)
-    baseline = folder / "skab_baseline.joblib"
-    if not baseline.exists():
-        with baseline.open("xb") as target:
-            joblib.dump(bundle, target, compress=3)
-    active = model_dir / "skab.joblib"
-    if not active.exists():
-        copyfile(baseline, active)
-    fixture = root / "machine-simulator" / "data" / "skab_replay.json"
-    with fixture.open("w") as replay, (folder / "skab_ground_truth.csv").open("w") as truth:
+    runs = ARTIFACTS_DIR / "runs"
+    runs.mkdir(parents=True, exist_ok=True)
+    run_baseline = Path(mkdtemp(prefix="skab-", dir=runs)) / BASELINE.name
+    joblib.dump(bundle, run_baseline, compress=3)
+
+    BASELINE.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        BASELINE.hardlink_to(run_baseline)
+    except FileExistsError:
+        pass
+    ACTIVE.parent.mkdir(parents=True, exist_ok=True)
+    if not ACTIVE.exists():
+        copyfile(BASELINE, ACTIVE)
+    return run_baseline
+
+
+def export(threshold, consecutive, test, results):
+    """Export the replay fixture and the selected detector's held-out results."""
+    ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
+    REPLAY_FIXTURE.parent.mkdir(parents=True, exist_ok=True)
+    with REPLAY_FIXTURE.open("w") as replay, (ARTIFACTS_DIR / "skab_ground_truth.csv").open("w") as truth:
         writer = csv.writer(truth)
         writer.writerow(["recording_id", "experiment", "elapsed_seconds", "source_timestamp",
                          "anomaly", "changepoint"])
@@ -147,5 +140,5 @@ def export(root: Path, model, threshold, consecutive, test, results):
     metrics["false_alerts_per_recorded_hour"] = metrics["false_alerts"] * 3600 / duration
     metrics["median_detection_delay_seconds"] = float(np.median(delays)) if delays else None
     metrics["per_recording"] = results
-    (folder / "skab_metrics.json").write_text(json.dumps(metrics, indent=2) + "\n")
+    (ARTIFACTS_DIR / "skab_metrics.json").write_text(json.dumps(metrics, indent=2) + "\n")
     return metrics
