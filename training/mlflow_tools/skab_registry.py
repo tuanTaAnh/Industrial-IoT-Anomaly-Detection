@@ -1,7 +1,6 @@
 """Contract shared by the SKAB experiment and local deployment."""
 
 import hashlib
-import sys
 from pathlib import Path
 
 import joblib
@@ -12,20 +11,16 @@ from mlflow import artifacts
 from sklearn.ensemble import IsolationForest
 from sklearn.utils.validation import check_is_fitted
 
-ROOT = Path(__file__).resolve().parents[1]
-BASELINE = ROOT / "notebooks" / "artifacts" / "skab_baseline.joblib"
-ACTIVE = ROOT / "iot-processor" / "model" / "skab.joblib"
-MODEL_NAME = "skab-isolation-forest"
-TRACKING_URI = "http://127.0.0.1:5050"
-
-sys.path.insert(0, str(ROOT / "iot-processor" / "src"))
+from training.config import MODEL_NAME
 
 
 def sha256(path):
+    """Return the file's SHA-256 digest for provenance records."""
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def read_bundle(path):
+    """Load a trusted Joblib bundle and check compatibility with the live processor."""
     bundle = joblib.load(path)
     model = bundle["model"]
     if not isinstance(model, IsolationForest):

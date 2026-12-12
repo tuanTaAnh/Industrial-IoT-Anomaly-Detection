@@ -6,11 +6,14 @@ from mlflow.pyfunc import PythonModel
 
 
 class SkabIsolationForest(PythonModel):
+    """Expose the fitted SKAB forest as an MLflow pyfunc model."""
+
     def load_context(self, context):
+        """Load the Joblib bundle packaged by the comparison run."""
         self.bundle = joblib.load(context.artifacts["bundle"])
 
     def predict(self, context, model_input):
-        """Return anomaly scores for already-extracted SKAB windows."""
+        """Score extracted SKAB windows, with higher scores indicating more anomalous input."""
         return -self.bundle["model"].score_samples(model_input)
 
 

@@ -14,23 +14,24 @@ import joblib
 import mlflow
 from mlflow import MlflowClient
 
-from skab_registry import ACTIVE, MODEL_NAME, ROOT, TRACKING_URI, download_bundle
+from training.config import ACTIVE, CHAMPION_ALIAS, COMPOSE_FILE, MODEL_NAME, ROOT, SERVICE, TRACKING_URI
+from training.mlflow_tools.skab_registry import download_bundle
 from windowing import SENSORS, WINDOW_SECONDS, WARMUP_SECONDS
-
-COMPOSE = ["docker", "compose", "-f", str(ROOT / "deployment" / "compose.yaml")]
-SERVICE = "iot-processor"
 
 
 def run(*command, capture=False, check=True):
+    """Run a command from the repo root, optionally capturing stdout or allowing failure."""
     return subprocess.run(command, cwd=ROOT, check=check, stdout=subprocess.PIPE if capture else None,
                           text=True).stdout
 
 
 def compose(*args, **kwargs):
-    return run(*COMPOSE, *args, **kwargs)
+    """Run Docker Compose against the configured project file."""
+    return run("docker", "compose", "-f", str(COMPOSE_FILE), *args, **kwargs)
 
 
 def inspect_container():
+    """Return Docker metadata for the processor container, even if stopped."""
     container = compose("ps", "-aq", SERVICE, capture=True).strip()
     if not container:
         return None
@@ -38,6 +39,7 @@ def inspect_container():
 
 
 def wait_loaded(image, provenance, timeout=60):
+    """Wait for the expected image to report that it loaded the exact model provenance."""
     marker = "SKAB model loaded " + json.dumps(provenance, sort_keys=True)
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -53,6 +55,7 @@ def wait_loaded(image, provenance, timeout=60):
 
 
 def activate(bundle, provenance):
+    """Install a detector bundle and rebuild the processor, with rollback on failure."""
     config = json.loads(compose("config", "--format", "json", capture=True))
     image_tag = config["services"][SERVICE].get("image") or f"{config['name']}-{SERVICE}"
     previous = inspect_container()
@@ -62,12 +65,14 @@ def activate(bundle, provenance):
     )
     previous_running = bool(previous and previous["State"]["Running"])
 
+    # Stage beside the active bundle so replacement can be atomic.
     with TemporaryDirectory(dir=ACTIVE.parent) as work:
         backup = Path(work) / "previous.joblib"
         staged = Path(work) / "next.joblib"
         if ACTIVE.exists():
             shutil.copyfile(ACTIVE, backup)
         joblib.dump({**bundle, "provenance": provenance}, staged, compress=3)
+        # Preserve the old image before Compose can replace its regular tag.
         recovery_tag = f"skab-processor-recovery:{uuid4().hex}" if previous_image else None
         if recovery_tag:
             run("docker", "tag", previous_image, recovery_tag)
@@ -89,6 +94,7 @@ def activate(bundle, provenance):
                 ACTIVE.unlink(missing_ok=True)
             if recovery_tag:
                 run("docker", "tag", recovery_tag, image_tag)
+            # Recreate the old container only if activation reached container replacement.
             if activating and previous:
                 compose("up", "-d", "--no-deps", "--no-build", "--force-recreate", SERVICE)
                 if not previous_running:
@@ -98,11 +104,13 @@ def activate(bundle, provenance):
             removable_recovery_tag = True
             raise
         finally:
+            # Keep the recovery tag if rollback itself failed.
             if recovery_tag and removable_recovery_tag:
                 run("docker", "image", "rm", recovery_tag, check=False)
 
 
 def deploy(version, alias, tracking_uri):
+    """Resolve a Registry version or alias, verify its bundle, and activate it locally."""
     mlflow.set_tracking_uri(tracking_uri)
     mlflow.set_registry_uri(tracking_uri)
     client = MlflowClient()
@@ -114,6 +122,7 @@ def deploy(version, alias, tracking_uri):
         bundle = download_bundle(registered.version, downloaded)
     source = bundle["source"]
     run_info = client.get_run(registered.run_id).data
+    # Check that the bundle matches the logged experiment and the live feature contract.
     for field in ("evaluation_git_commit", "skab_revision", "baseline_sha256"):
         if not source.get(field) or source[field] != run_info.params.get(field):
             raise ValueError(f"Registry bundle and experiment run disagree on {field}.")
@@ -133,6 +142,7 @@ def deploy(version, alias, tracking_uri):
         "skab_revision": source["skab_revision"],
     }
     ACTIVE.parent.mkdir(exist_ok=True)
+    # Reject concurrent activations that would modify the same bundle and container.
     with ACTIVE.with_suffix(".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         activate(bundle, provenance)
@@ -143,7 +153,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument("--version", type=int)
-    target.add_argument("--alias", choices=["champion"])
+    target.add_argument("--alias", choices=[CHAMPION_ALIAS])
     parser.add_argument("--tracking-uri", default=TRACKING_URI)
     args = parser.parse_args()
     deploy(args.version, args.alias, args.tracking_uri)

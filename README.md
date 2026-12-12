@@ -8,7 +8,7 @@ maintenance history, and retrieved summaries of published sources to generate ex
 
 ## Run the full stack
 
-First [train and export the SKAB artifacts](#train-the-isolation-forest).
+First [train the SKAB detector and export the demo artifacts](#train-and-register-the-isolation-forest).
 Start Docker Desktop and Ollama on the host. The Compose worker reaches Ollama
 through `host.docker.internal:11434` on Docker Desktop. Prepare the model, then
 build and start all seven containers from the repository root:
@@ -206,29 +206,52 @@ use another 384-dimensional model and re-ingest the corpus. If RAG retrieval
 is unavailable, the worker logs the error and uses the incident and database
 evidence for the explanation.
 
-## Train the Isolation Forest
+## Train and register the Isolation Forest
 
-Run [the training notebook](notebooks/train_isolation_forest.ipynb) from the
-repository root with Python 3.13:
+The experiment settings, artifact paths, MLflow registry settings, and deployment
+target are defined in [training/config.py](training/config.py). Set
+`MLFLOW_TRACKING_URI` to override the default tracking server.
+
+From the repository root, create a dedicated Conda environment with Python 3.13
+and install the notebook dependencies once:
 
 ```bash
-python3.13 -m venv /tmp/industrial-iot-training
-source /tmp/industrial-iot-training/bin/activate
-python -m pip install -r notebooks/requirements.txt
-jupyter execute --inplace --timeout=120 notebooks/train_isolation_forest.ipynb
+conda create --name industrial-iot python=3.13 pip
+conda activate industrial-iot
+python -m pip install -r training/requirements.txt notebook
 ```
 
-The notebook downloads a [pinned SKAB revision](https://github.com/waico/SKAB/tree/b2c0d46c2971dcbfe71e26087b6d231998bb91c2/data)
-once into `notebooks/data/skab-source/`. It fits on the anomaly-free recording,
-calibrates on six complete valve experiments, and evaluates on fourteen
-held-out experiments. Each replay uses 90 seconds of unlabeled reference data.
+Start the local [MLflow UI](http://127.0.0.1:5050) and open Jupyter Notebook
+from the repository root:
+
+```bash
+conda activate industrial-iot
+docker compose -f deployment/compose.yaml up -d mlflow
+jupyter notebook
+```
+
+Open [the training notebook](training/train_isolation_forest.ipynb) and select
+**Run All Cells**. To execute the same pipeline from the terminal, run
+`jupyter execute --inplace --timeout=120 training/train_isolation_forest.ipynb`
+from the repository root in the same environment.
+
+The notebook reads `training/data/skab-source/skab.zip` if present. Otherwise it
+reads the archive for the [pinned SKAB revision](https://github.com/waico/SKAB/tree/b2c0d46c2971dcbfe71e26087b6d231998bb91c2/data)
+from GitHub into memory. Each run reads the raw CSVs once, then prepares the
+recordings again after EDA. It fits on the anomaly-free recording
+and calibrates on six complete valve experiments. It saves the fitted forest as
+a new three-window baseline in `training/artifacts/runs/<run>/skab_baseline.joblib`.
+The notebook passes that exact file to MLflow to compare the two- and three-window
+rules on validation. Only the selected rule is evaluated on the fourteen held-out
+experiments. Each replay uses 90 seconds of unlabeled reference data.
 Windows and delay are measured on the source timeline, independently of replay speed.
 
-The notebook saves the offline baseline to `notebooks/artifacts/skab_baseline.joblib`,
-initializes `iot-processor/model/skab.joblib` if it is missing, and exports
-the 15,827-row replay fixture to `machine-simulator/data/skab_replay.json`.
-Docker builds use these local generated artifacts. The original experiment names,
-benchmark labels, and evaluation results stay under `notebooks/artifacts/`.
+On a fresh checkout the notebook also initializes the original baseline at
+`training/artifacts/skab_baseline.joblib` and the starter processor model at
+`iot-processor/model/skab.joblib`. It exports the 15,827-row replay fixture to
+`machine-simulator/data/skab_replay.json`. Docker builds use the processor bundle
+and replay fixture. Experiment names, benchmark labels, and evaluation results
+stay under `training/artifacts/`.
 
 References: [Docker Compose up](https://docs.docker.com/reference/cli/docker/compose/up/),
 [Docker Compose down](https://docs.docker.com/reference/cli/docker/compose/down/),
@@ -239,40 +262,28 @@ References: [Docker Compose up](https://docs.docker.com/reference/cli/docker/com
 See also [Qwen 3.5 4B in Ollama](https://ollama.com/library/qwen3.5:4b) and
 [Ollama structured outputs](https://docs.ollama.com/capabilities/structured-outputs).
 
-## Compare and deploy SKAB detectors with MLflow
+## Review and deploy SKAB detectors with MLflow
 
-For an existing checkout, preserve the original three-window bundle before its
-first deployment:
-
-```bash
-mkdir -p notebooks/artifacts
-test -e notebooks/artifacts/skab_baseline.joblib ||
-  cp -n iot-processor/model/skab.joblib notebooks/artifacts/skab_baseline.joblib
-```
-
-Start the local [MLflow UI](http://127.0.0.1:5050) and run the comparison from
-the notebook Python environment:
-
-```bash
-docker compose -f deployment/compose.yaml up -d mlflow
-python notebooks/compare_skab.py
-```
-
-On a fresh checkout, the training notebook generates the baseline. The
-[comparison notebook](notebooks/compare_skab.ipynb) calls the same function as
-the CLI. Both configurations use the original forest and threshold.
 In the `skab-anomaly-detection` experiment, filter by the printed comparison ID.
 Open each run's `val_recordings.json` for per-recording metrics and
 `validation_decision.json` for the selection. Only the winner receives
 `test_recordings.json` and `test_*` metrics. JSON `null` means delay is N/A.
 The MLflow Docker volume holds the SQLite database and the logged artifacts.
 
+If MLflow was unavailable during training, start it and rerun the last notebook
+cell. You can also retry only the comparison from the repository root using the
+baseline path printed by the training cell:
+
+```bash
+python -m training.mlflow_tools.compare_skab --baseline PATH_TO_BASELINE
+```
+
 Pause telemetry in the Monitor before changing versions. Deploy the winner by
 alias or deploy a specific Registry version with the same command:
 
 ```bash
-python notebooks/deploy_skab.py --alias champion
-python notebooks/deploy_skab.py --version VERSION
+python -m training.mlflow_tools.deploy_skab --alias champion
+python -m training.mlflow_tools.deploy_skab --version VERSION
 docker compose -f deployment/compose.yaml logs --tail 20 iot-processor
 ```
 
